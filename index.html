@@ -33,9 +33,9 @@
     .hidden { display: none !important; }
 
     /* ---------- Auth ---------- */
-    #auth { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background:
+    #auth { position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: max(24px, env(safe-area-inset-top, 24px)) 24px 24px; -webkit-overflow-scrolling: touch; background:
       radial-gradient(ellipse 80% 50% at 50% 0%, rgba(0,212,255,0.10), transparent 70%), var(--bg); overflow-y: auto; }
-    .auth-card { width: 100%; max-width: 380px; }
+    .auth-card { width: 100%; max-width: 380px; margin: auto; }
     .logo { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 28px; }
     .logo-icon { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, var(--accent), var(--purple)); display: flex; align-items: center; justify-content: center; font-size: 20px; }
     .logo-text { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
@@ -291,7 +291,7 @@
       <div class="field"><input id="up-promo" type="text" placeholder="Promo code (optional)" autocapitalize="characters" style="text-transform:uppercase" /></div>
       <div style="margin:4px 0 10px"><div style="font-size:14px;font-weight:700;margin-bottom:6px">What would you like for free? <span style="color:var(--muted);font-weight:400">pick a few</span></div>
         <div id="up-interests" style="display:flex;flex-wrap:wrap;gap:6px"><button type="button" class="chip" data-i="Food & Dining" onclick="this.classList.toggle('on')">Food & Dining</button><button type="button" class="chip" data-i="Coffee & Bakery" onclick="this.classList.toggle('on')">Coffee & Bakery</button><button type="button" class="chip" data-i="Drinks & Nightlife" onclick="this.classList.toggle('on')">Drinks & Nightlife</button><button type="button" class="chip" data-i="Gym & Fitness" onclick="this.classList.toggle('on')">Gym & Fitness</button><button type="button" class="chip" data-i="Beauty & Salon" onclick="this.classList.toggle('on')">Beauty & Salon</button><button type="button" class="chip" data-i="Car Care" onclick="this.classList.toggle('on')">Car Care</button><button type="button" class="chip" data-i="Health & Dental" onclick="this.classList.toggle('on')">Health & Dental</button><button type="button" class="chip" data-i="Pets" onclick="this.classList.toggle('on')">Pets</button><button type="button" class="chip" data-i="Groceries" onclick="this.classList.toggle('on')">Groceries</button><button type="button" class="chip" data-i="Shopping" onclick="this.classList.toggle('on')">Shopping</button><button type="button" class="chip" data-i="Entertainment & Events" onclick="this.classList.toggle('on')">Entertainment & Events</button><button type="button" class="chip" data-i="Kids & Family" onclick="this.classList.toggle('on')">Kids & Family</button><button type="button" class="chip" data-i="Home Services" onclick="this.classList.toggle('on')">Home Services</button></div></div>
-      <button class="btn btn-primary" id="up-btn" type="submit">Join the Waitlist — Free</button>
+      <button class="btn btn-primary" id="up-btn" type="submit">Sign Me Up — Free</button>
       <p class="fine">By signing up you agree to our <a href="https://mychainlane.com/policies/" target="_blank">terms and privacy policy</a>.</p>
     </form>
   </div>
@@ -372,7 +372,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v82';
+const BUILD = 'v83';
 setInterval(() => { if (typeof drawMarkers === 'function' && Object.keys(markers || {}).length) drawMarkers(); }, 60000);
 const CHAIN_SVG = (on, sz) => `<svg viewBox="0 0 24 24" width="${sz || 18}" height="${sz || 18}" style="vertical-align:-3px" fill="none" stroke="${on ? '#EAB308' : 'rgba(148,163,184,.35)'}" stroke-width="2.4" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>`;
 const chainsHtml = (n, sz) => `<span style="white-space:nowrap;display:inline-block">${[1,2,3,4,5].map(i => CHAIN_SVG(i <= Math.round(n || 0), sz)).join('')}</span>`;
@@ -483,7 +483,7 @@ function showAuth() {
   const fromWaitlist = /[?&](signup|join|waitlist)\b/.test(location.search);
   if (fromWaitlist) authTab('up');
   // Waitlist mode: the app's own login page has no sign-up. Joining happens only through the website's waitlist link (?join).
-  loadGate().then(g => { const hide = g === 'waitlist' && !fromWaitlist; $('tab-up').style.display = hide ? 'none' : ''; $('tab-in').style.display = (g === 'waitlist' && fromWaitlist) ? 'none' : ''; if (hide) authTab('in'); });
+  loadGate().then(g => { const hide = g === 'waitlist' && !fromWaitlist; $('tab-up').style.display = hide ? 'none' : ''; $('tab-in').style.display = (g === 'waitlist' && fromWaitlist) ? 'none' : ''; document.querySelector('#auth .tabs').style.display = (g === 'waitlist' && fromWaitlist) ? 'none' : ''; if (hide) authTab('in'); });
 }
 function authTab(t) {
   $('tab-in').classList.toggle('active', t === 'in'); $('tab-up').classList.toggle('active', t === 'up');
@@ -508,9 +508,9 @@ async function signUp(e) {
   if (!/^\d{5}$/.test(zip)) return authMsg('Enter a 5-digit zip code.', 'err');
   const btn = $('up-btn'); btn.disabled = true; btn.textContent = 'Joining…';
   const { data: taken } = await Promise.resolve(sb.rpc('is_business_email', { p_email: email })).catch(() => ({ data: false }));
-  if (taken) { btn.disabled = false; btn.textContent = 'Join the Waitlist — Free'; return authMsg('That email is a ChainLane business account. Use a different email to drive.', 'err'); }
+  if (taken) { btn.disabled = false; btn.textContent = 'Sign Me Up — Free'; return authMsg('That email is a ChainLane business account. Use a different email to drive.', 'err'); }
   const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { full_name: name, zip_code: zip } } });
-  btn.disabled = false; btn.textContent = 'Join the Waitlist — Free';
+  btn.disabled = false; btn.textContent = 'Sign Me Up — Free';
   if (error) return authMsg(error.message, 'err');
   if (!data.session) return authMsg('Check your email to confirm your account, then sign in.', 'ok');
   // profile row is created by the handle_new_user trigger; fill in the extras
