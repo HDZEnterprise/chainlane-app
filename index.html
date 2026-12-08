@@ -377,7 +377,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v90';
+const BUILD = 'v91';
 setInterval(() => { if (typeof drawMarkers === 'function' && Object.keys(markers || {}).length) drawMarkers(); }, 60000);
 const CHAIN_SVG = (on, sz) => `<svg viewBox="0 0 24 24" width="${sz || 18}" height="${sz || 18}" style="vertical-align:-3px" fill="none" stroke="${on ? '#EAB308' : 'rgba(148,163,184,.35)'}" stroke-width="2.4" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>`;
 const chainsHtml = (n, sz) => `<span style="white-space:nowrap;display:inline-block">${[1,2,3,4,5].map(i => CHAIN_SVG(i <= Math.round(n || 0), sz)).join('')}</span>`;
@@ -1058,6 +1058,7 @@ function applyRoute(fit) {
   updateLead();
   map.getSource('route-alt').setData({ type: 'FeatureCollection', features: nav.routes.filter((_, i) => i !== nav.sel).map(x => ({ type: 'Feature', geometry: x.geometry })) });
   $('n-main').textContent = `${fmtDist(route.distance)} · ${Math.max(1, Math.round(route.duration/60))} min` + (nav.dest ? (nav.node ? (nav.onTheWay ? ' · token on the way' : ` · +${nav.extraMin || 0} min for token`) : ' · to destination') : '');
+  if (nav.dest && nav.node && !nav.onTheWay && (nav.extraMin || 0) > 15 && !nav.warned) { nav.warned = true; toast('err', '⏱', `Tokens add ${nav.extraMin} min`, 'Tap here to drop them and go straight to your destination', () => { const d = nav.dest; stopNav(); startNavMulti([], d); }); }
   $('n-sub').textContent = routeLabel(route, nav.sel) + (nav.routes.length > 1 ? ` · ${nav.routes.length} routes` : '');
   $('n-routes').style.display = nav.routes.length > 1 ? '' : 'none';
   if (fit) { const b = new mapboxgl.LngLatBounds(); nav.line.forEach(c => b.extend(c)); if (nav.dest) b.extend([nav.dest.lng, nav.dest.lat]); map.fitBounds(b, { padding: { top: 200, bottom: 220, left: 40, right: 40 }, maxZoom: 16 }); }
@@ -1597,14 +1598,15 @@ function showArrive(n, pts) {
 function hideArrive() { $('arrive').classList.remove('on'); }
 
 /* ---------------- Toasts ---------------- */
-function toast(kind, icon, main, sub) {
+function toast(kind, icon, main, sub, onTap) {
   // one copy of the same message at a time
   for (const t of $('toasts').children) if (t.dataset.key === main) return;
   const el = document.createElement('div');
   el.className = `toast ${kind}`; el.dataset.key = main; el.style.position = 'relative';
   el.innerHTML = `<div class="t-icon">${icon}</div><div style="flex:1;min-width:0;padding-right:22px"><div class="t-main">${esc(main)}</div><div class="t-sub">${esc(sub || '')}</div></div><button onclick="this.parentNode.remove()" style="position:absolute;top:6px;right:8px;background:none;border:none;color:var(--muted);font-size:18px;line-height:1;padding:4px">✕</button>`;
+  if (onTap) { el.style.cursor = 'pointer'; el.addEventListener('click', ev => { if (ev.target.tagName === 'BUTTON') return; el.remove(); onTap(); }); }
   $('toasts').appendChild(el);
-  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.4s'; setTimeout(() => el.remove(), 400); }, 4500);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.4s'; setTimeout(() => el.remove(), 400); }, onTap ? 12000 : 4500);
 }
 
 /* ---------------- Sheets ---------------- */
@@ -1856,11 +1858,12 @@ async function openFind(q) {
 let pendingDest = null, destPicked = new Set();
 function pickDest(dest) {
   pendingDest = dest; destPicked = new Set();
-  const from = lastPos || { lat: 29.7604, lng: -95.3698 };
-  const near = nodes.filter(n => !isAd(n) && n.is_active !== false && nodeOpen(n) && !bizCool(n.campaigns?.business_id)).map(n => ({ n, off: closestPointOnSegment(from.lat, from.lng, dest.lat, dest.lng, n.lat, n.lng).d, d: distM(from.lat, from.lng, n.lat, n.lng) }))
+  const from = lastPos;   // only suggest tokens when we know where the driver really is
+  const direct = from ? distM(from.lat, from.lng, dest.lat, dest.lng) : 0;
+  const near = !from ? [] : nodes.filter(n => !isAd(n) && n.is_active !== false && nodeOpen(n) && !bizCool(n.campaigns?.business_id)).map(n => ({ n, off: distM(from.lat, from.lng, n.lat, n.lng) + distM(n.lat, n.lng, dest.lat, dest.lng) - direct, d: distM(from.lat, from.lng, n.lat, n.lng) }))
     .filter(x => x.off < 1600 && x.d > 50).sort((a, b) => a.off - b.off).slice(0, 6);
   const body = `<div style="margin-bottom:10px"><div style="font-weight:800;font-size:16px">📍 ${esc(dest.name.split(',')[0])}</div><div class="small">${esc(dest.name.split(',').slice(1).join(',').trim())}</div></div>
-    ${near.length ? `<div class="small" style="margin:0 0 6px;color:var(--muted)">Tokens near your route - tick the ones you want to pick up on the way</div>` + near.map(({ n, off }) => `<div class="near-row" id="dt-${n.id}" style="cursor:pointer" onclick="destToggle('${n.id}')"><div class="dt-box" style="width:24px;height:24px;border-radius:7px;border:2px solid var(--line);margin-right:10px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;color:#0a0f1e"></div><div class="near-main"><div class="near-name" style="color:${COLORS[n.token_type] || '#00D4FF'}">● ${esc(n.campaigns?.business_name || 'Business')} · +${n.point_value} pts</div><div class="near-sub">${esc(rewardFor(n.campaigns?.business_id).reward_name || '')} · ${fmtDist(off)} off your route</div></div></div>`).join('') : `<div class="small" style="margin:0 0 10px;color:var(--muted)">No tokens near that route yet.</div>`}
+    ${near.length ? `<div class="small" style="margin:0 0 6px;color:var(--muted)">Tokens near your route - tick the ones you want to pick up on the way</div>` + near.map(({ n, off }) => `<div class="near-row" id="dt-${n.id}" style="cursor:pointer" onclick="destToggle('${n.id}')"><div class="dt-box" style="width:24px;height:24px;border-radius:7px;border:2px solid var(--line);margin-right:10px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;color:#0a0f1e"></div><div class="near-main"><div class="near-name" style="color:${COLORS[n.token_type] || '#00D4FF'}">● ${esc(n.campaigns?.business_name || 'Business')} · +${n.point_value} pts</div><div class="near-sub">${esc(rewardFor(n.campaigns?.business_id).reward_name || '')} · ${off < 150 ? 'on the way' : '+' + fmtDist(off) + ' extra driving'}</div></div></div>`).join('') : `<div class="small" style="margin:0 0 10px;color:var(--muted)">${!from ? 'Waiting for your location - tokens on the way will show once GPS locks' : 'No tokens near that route yet.'}</div>`}
     <button class="btn btn-primary" id="dest-go" style="width:100%;margin-top:12px" onclick="destGo()">🧭 Go · destination only</button>`;
   sheet('Destination', '', body);
   map.flyTo({ center: [dest.lng, dest.lat], zoom: 13 });
