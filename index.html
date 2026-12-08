@@ -181,10 +181,12 @@
     .arrive .a-offer { margin-top: 10px; font-size: 13px; color: var(--muted); line-height: 1.45; }
     .arrive .a-offer b { color: var(--text); }
     .arrive .a-close { position: absolute; top: 10px; right: 12px; background: none; border: none; color: var(--muted); font-size: 22px; }
-    .approach { position: absolute; left: 12px; right: 12px; top: calc(118px + var(--safe-top)); z-index: 12; background: rgba(17,24,39,0.97); border: 1px solid var(--accent); border-left: 5px solid var(--accent); border-radius: 12px; padding: 10px 14px; display: none; align-items: center; gap: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); animation: slideDown 0.3s ease; }
+    .approach { position: absolute; left: 50%; top: 42%; transform: translate(-50%,-50%); width: calc(100% - 48px); max-width: 340px; z-index: 12; background: rgba(17,24,39,0.97); border: 1px solid var(--accent); border-radius: 14px; padding: 12px 40px 12px 14px; display: none; align-items: center; gap: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); animation: slideDown 0.3s ease; }
+    .approach .p-x { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; border-radius: 14px; border: none; background: rgba(255,255,255,0.08); color: #fff; font-size: 16px; line-height: 28px; text-align: center; }
     .approach.on { display: flex; }
     .approach .p-main { font-size: 15px; font-weight: 800; }
     .approach .p-sub { font-size: 12px; color: var(--muted); }
+    .approach .p-addr { font-size: 11px; color: var(--muted); opacity: 0.75; margin-top: 2px; }
     .tok.pulse { animation: tokpulse 0.9s ease-in-out infinite; }
     @keyframes tokpulse { 0%,100% { transform: scale(1); box-shadow: 0 0 14px currentColor } 50% { transform: scale(1.35); box-shadow: 0 0 30px 6px currentColor } }
     .fab.voice { right: 12px; bottom: calc(128px + var(--safe-bottom)); width: 40px; height: 40px; font-size: 17px; }
@@ -337,7 +339,7 @@
     <div class="a-here">📍 <span id="a-here">You're here — look for the sign</span></div>
     <div class="a-offer" id="a-offer"></div>
   </div>
-  <div class="approach" id="approach"><div style="font-size:22px">🏁</div><div><div class="p-main" id="p-main"></div><div class="p-sub" id="p-sub"></div></div></div>
+  <div class="approach" id="approach"><div class="tok" id="p-tok" style="flex:0 0 auto;cursor:default;transition:none">100</div><div><div class="p-main" id="p-main"></div><div class="p-sub" id="p-sub"></div><div class="p-addr" id="p-addr"></div></div><button type="button" class="p-x" onclick="hideApproach(true)" aria-label="Close">✕</button></div>
   <button class="fab voice" id="voice-fab" onclick="toggleVoice()" title="Voice on/off">🔊</button>
 
   <div class="toast-wrap" id="toasts"></div>
@@ -372,7 +374,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v83';
+const BUILD = 'v85';
 setInterval(() => { if (typeof drawMarkers === 'function' && Object.keys(markers || {}).length) drawMarkers(); }, 60000);
 const CHAIN_SVG = (on, sz) => `<svg viewBox="0 0 24 24" width="${sz || 18}" height="${sz || 18}" style="vertical-align:-3px" fill="none" stroke="${on ? '#EAB308' : 'rgba(148,163,184,.35)'}" stroke-width="2.4" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>`;
 const chainsHtml = (n, sz) => `<span style="white-space:nowrap;display:inline-block">${[1,2,3,4,5].map(i => CHAIN_SVG(i <= Math.round(n || 0), sz)).join('')}</span>`;
@@ -895,7 +897,8 @@ async function requestWakeLock() {
   if (!('wakeLock' in navigator)) return;
   try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && watchId !== null && !wakeLock) requestWakeLock(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && watchId !== null && !wakeLock) requestWakeLock(); if (document.visibilityState !== 'visible') { try { speechSynthesis.cancel(); } catch (e) {} } });
+window.addEventListener('pagehide', () => { try { speechSynthesis.cancel(); } catch (e) {} });
 
 function recenter() {
   if (lastPos) map.flyTo({ center: [lastPos.lng, lastPos.lat], zoom: 15, duration: 800 });
@@ -1542,22 +1545,31 @@ function renderNear(force) {
       <div class="near-dist">${fmtDist(d)}</div></div>`; }).join('') + (top.length > 5 ? `<div class="near-more">${top.length} tokens · scroll for more</div>` : '');
 }
 
+let approachTimer = null, approachNode = null;
+function hideApproach(dismissed) {
+  clearTimeout(approachTimer); approachTimer = null;
+  $('approach').classList.remove('on');
+  if (dismissed && approachNode) announced[approachNode] = Date.now();   // closed by hand: stay quiet about this token for 10 min
+  approachNode = null;
+}
 function checkApproach(lat, lng, heading) {
   let best = null, bestD = Infinity;
   nodes.forEach(n => { if (isAd(n) || realCooldown(n.id)) return; const d = distM(lat, lng, n.lat, n.lng); if (d < bestD) { bestD = d; best = n; } });
-  const el = $('approach');
-  if (nav || !best || bestD > APPROACH_M || bestD <= COLLECT_RADIUS_M) { el.classList.remove('on'); Object.values(markers).forEach(m => m.getElement().classList.remove('pulse')); return; }
+  if (nav || !best || bestD > APPROACH_M || bestD <= COLLECT_RADIUS_M) { if (approachNode) hideApproach(false); Object.values(markers).forEach(m => m.getElement().classList.remove('pulse')); return; }
   const name = best.campaigns?.business_name || 'Token';
-  const side = sideOf(lat, lng, heading, best.lat, best.lng);
-  $('p-main').textContent = `${name} — ${fmtDist(bestD)} ${side}`;
-  if (!nav) setFocus(best.campaigns?.business_id, name);
-  $('p-sub').textContent = `+${best.point_value} pts · ${best.campaigns?.business_address || ''}`;
-  el.classList.add('on');
   markers[best.id]?.getElement().classList.add('pulse');
   if (!announced[best.id] || Date.now() - announced[best.id] > 10 * 60 * 1000) {
     announced[best.id] = Date.now();
+    const side = sideOf(lat, lng, heading, best.lat, best.lng);
+    $('p-main').textContent = `${name} — ${fmtDist(bestD)} ${side}`;
+    const rw = rewardFor(best.campaigns?.business_id), off = (bizInfo[best.campaigns?.business_id] || {}).offer_title || rw.reward_name || '';
+    $('p-tok').textContent = best.point_value; $('p-tok').style.background = COLORS[best.token_type] || '#00D4FF';
+    $('p-sub').textContent = `+${best.point_value} pts` + (off ? ` · ${off}` : '');
+    $('p-addr').textContent = best.campaigns?.business_address || '';
+    approachNode = best.id;
+    $('approach').classList.add('on');
     vibrate([40]);
-    say(`Token ahead. ${name}, ${fmtDist(bestD)} ${side}.`);
+    clearTimeout(approachTimer); approachTimer = setTimeout(() => hideApproach(false), 5000);   // goes away by itself after 5 s
   }
 }
 
@@ -1571,7 +1583,7 @@ function showArrive(n, pts) {
   const bzo = bizInfo[n.campaigns?.business_id] || {};
   $('a-offer').innerHTML = bzo.offer_title ? `<b>🎁 ${esc(bzo.offer_title)}</b> · ${rewardFor(n.campaigns?.business_id).reward_cost_points} pts unlocks it. Open <b>Rewards</b> to see your progress.` : `<b>${TYPE_NAMES[n.token_type] || n.token_type} token</b> · earn ${rewardFor(n.campaigns?.business_id).reward_cost_points} pts here for a reward. Open <b>Rewards</b> to see your progress.`;
   $('arrive').classList.add('on');
-  $('approach').classList.remove('on');
+  hideApproach(false);
   map.flyTo({ center: [n.lng, n.lat], zoom: 17, pitch: 0, duration: 900 });
   say(`${n.campaigns?.business_name || 'Token'} collected. Plus ${pts} points. The business is right beside you.`);
   clearTimeout(arriveTimer); arriveTimer = setTimeout(hideArrive, 9000);
