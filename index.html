@@ -193,7 +193,7 @@
 
     /* marker */
     #map { --tokpx: 30px; --tokglow: 10px; }
-    .tok { width: var(--tokpx); height: var(--tokpx); border-radius: 50%; border: calc(var(--tokpx) * 0.09) solid #fff; display: flex; align-items: center; justify-content: center; font-size: calc(var(--tokpx) * 0.32); font-weight: 800; color: #fff; cursor: pointer; transition: transform 0.2s; box-shadow: 0 0 var(--tokglow) var(--glow, #00D4FF); }
+    .tok { width: var(--tokpx); height: var(--tokpx); border-radius: 50%; border: calc(var(--tokpx) * 0.09) solid #fff; display: flex; align-items: center; justify-content: center; font-size: calc(var(--tokpx) * 0.375); font-weight: 800; color: #fff; cursor: pointer; transition: transform 0.2s; box-shadow: 0 0 var(--tokglow) var(--glow, #00D4FF); }
     #map.nolbl .tok:not(.ad) { color: transparent; }   /* zoomed out: dots only, no number */
     .approach .tok { --tokpx: 38px; width: 38px; height: 38px; border-width: 3px; font-size: 12px; box-shadow: none; }
     .tok.cool { opacity: 0.35; filter: grayscale(0.7); }
@@ -377,7 +377,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v88';
+const BUILD = 'v89';
 setInterval(() => { if (typeof drawMarkers === 'function' && Object.keys(markers || {}).length) drawMarkers(); }, 60000);
 const CHAIN_SVG = (on, sz) => `<svg viewBox="0 0 24 24" width="${sz || 18}" height="${sz || 18}" style="vertical-align:-3px" fill="none" stroke="${on ? '#EAB308' : 'rgba(148,163,184,.35)'}" stroke-width="2.4" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>`;
 const chainsHtml = (n, sz) => `<span style="white-space:nowrap;display:inline-block">${[1,2,3,4,5].map(i => CHAIN_SVG(i <= Math.round(n || 0), sz)).join('')}</span>`;
@@ -701,7 +701,7 @@ function initMap() {
   map = new mapboxgl.Map({ container: 'map', style: 'mapbox://styles/mapbox/navigation-night-v1', center: DEFAULT_CENTER, zoom: 12, attributionControl: true });
   geolocate = new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showUserHeading: true, showAccuracyCircle: false, fitBoundsOptions: { maxZoom: 15 } });
   map.addControl(geolocate, 'bottom-right');
-  const tokZoom = () => { const z = map.getZoom(); const px = Math.max(9, Math.min(30, 9 + (z - 9) * 3)); const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.toggle('nolbl', px < 20); };
+  const tokZoom = () => { const z = map.getZoom(); const px = Math.max(9, Math.min(30, 9 + (z - 9) * 3)); const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.toggle('nolbl', px < 16); };
   map.on('zoom', tokZoom); tokZoom();
   map.on('load', () => { try { geolocate.trigger(); } catch (e) {}
     // show businesses and places on the map (the navigation style hides most of them); tap one to go there
