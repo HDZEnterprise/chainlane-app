@@ -377,7 +377,8 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v99';
+const BUILD = 'v100';
+let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
 let styleIs3D = false;
 let nav3dFlat = false;   // remembered across re-routes: false = 3D view on (showcase)
@@ -658,6 +659,7 @@ async function loadBalances() {
     sb.from('rewards').select('business_id,reward_name,reward_cost_points').eq('is_active', true)
   ]);
   balances = b || []; rewardsList = r || [];
+  if (!WORLD) Promise.resolve(sb.rpc('cl_balance')).then(({ data }) => { clPoints = data || 0; renderPoints(); }).catch(() => {});
   if (!WORLD) Promise.resolve(sb.from('pickup_cooldowns').select('business_id,until').eq('user_id', uid)).then(({ data }) => { bizCooldown = {}; (data || []).forEach(c => bizCooldown[c.business_id] = new Date(c.until).getTime()); if (typeof drawMarkers === 'function' && Object.keys(markers).length) drawMarkers(); }).catch(() => {});
   redeemReminders(); loadRedeemed();
   renderPoints();
@@ -692,9 +694,9 @@ function renderPoints() {
     $('prog').style.width = `${Math.min(100, Math.round(bal / cost * 100))}%`;
     $('to-next').textContent = bal >= cost ? `${focusBiz.name}: ${rw.reward_name} ready — tap to redeem` : `${focusBiz.name}: ${cost - bal} pts to ${rw.reward_name}`;
   } else {
-    $('pts').textContent = `${totalAvail} pts`;
+    $('pts').textContent = `${totalAvail + clPoints} pts`;
     $('prog').style.width = '0%';
-    $('to-next').textContent = nBiz ? `across ${nBiz} business${nBiz === 1 ? '' : 'es'} — tap to see rewards` : 'drive past a token to start earning';
+    $('to-next').textContent = clPoints > 0 ? `${clPoints} ChainLane pts to use anywhere${nBiz ? ` + ${totalAvail} at ${nBiz} business${nBiz === 1 ? '' : 'es'}` : ''} — tap to see rewards` : (nBiz ? `across ${nBiz} business${nBiz === 1 ? '' : 'es'} — tap to see rewards` : 'drive past a token to start earning');
   }
   $('sub-banner').classList.toggle('hidden', isSubscribed());
 }
@@ -1358,13 +1360,43 @@ async function sheetCounter(code) {
     return sheet('Redeem at the counter', '', `<div class="empty">${esc(why)}</div><button class="btn btn-ghost" style="margin-top:10px" onclick="closeSheet()">Close</button>`);
   }
   const can = r.balance >= r.cost, logo = r.logo ? `<div class="hcard-logo" style="background-image:url('${esc(r.logo)}');width:56px;height:56px;margin:0 auto 10px"></div>` : '';
-  if (!r.reward || !r.has_tokens) return sheet(r.business, '', `${logo}<div class="empty">Nothing available here yet.<br><span style="font-size:13px">This business has no token on the road right now, so there is nothing to redeem.</span></div><button class="btn btn-ghost" style="margin-top:10px" onclick="closeSheet()">Close</button>`);
+  const canCl = !WORLD && !r.is_demo && r.reward && clPoints >= r.cost;   // real accounts only (WORLD = showcase)
+  if (!r.reward || (!r.has_tokens && !canCl)) return sheet(r.business, '', `${logo}<div class="empty">Nothing available here yet.<br><span style="font-size:13px">This business has no token on the road right now, so there is nothing to redeem.</span></div><button class="btn btn-ghost" style="margin-top:10px" onclick="closeSheet()">Close</button>`);
   sheet(r.business, '', `${logo}
     <div class="reward-box" style="text-align:center"><h3 style="font-size:20px">🎁 ${esc(r.reward)}</h3><p>${r.cost} pts · you have <b style="color:${can ? 'var(--success)' : 'var(--gold)'}">${r.balance}</b> here${r.pts_each ? ` · ${r.pts_each} pts per pickup` : ''}</p>
     ${r.cl_buys_first ? '<p style="color:var(--accent);font-weight:700">🔥 ChainLane is buying the first one here - one pickup = 100 pts right now</p>' : ''}</div>
-    ${can ? `<button class="btn btn-primary" onclick="doCounterRedeem(${code})">Redeem now</button><p class="fine">Tap only when you are at the counter - the screen that follows is what you show them.</p>`
-          : `<div class="empty">You need ${r.cost - r.balance} more points at ${esc(r.business)}. Navigate to their token and drive through it to earn more.</div>`}
+    ${can ? `<button class="btn btn-primary" onclick="doCounterRedeem(${code})">Redeem now</button><p class="fine">Tap only when you are at the counter - the screen that follows is what you show them.</p>` : ''}
+    ${canCl ? `<button class="btn" style="background:var(--gold);color:#1a1200;margin-top:${can ? 10 : 0}px" onclick="doClRedeem(${code})">🎟️ Use ${r.cost} ChainLane points</button><p class="fine">Your gift points work at any ChainLane business. ${clPoints} available.</p>` : ''}
+    ${!can && !canCl ? `<div class="empty">You need ${r.cost - r.balance} more points at ${esc(r.business)}. Navigate to their token and drive through it to earn more.</div>` : ''}
     <button class="btn btn-ghost" style="margin-top:10px" onclick="closeSheet()">Not now</button>`);
+}
+async function doClRedeem(code) {
+  const btn = [...document.querySelectorAll('#sheet-body .btn')].find(b => b.textContent.includes('ChainLane points')); if (btn) { btn.disabled = true; btn.textContent = 'Redeeming…'; }
+  const { data: r, error } = await sb.rpc('redeem_cl_points', { p_code: code, p_lat: lastPos?.lat ?? null, p_lng: lastPos?.lng ?? null });
+  if (error || !r?.ok) {
+    const R = { too_far: `You need to be at the business to redeem (you are ${r?.meters || '?'} m away).`, already_today: 'You already used ChainLane points here today. Come back tomorrow!', not_enough: `Not enough ChainLane points (${r?.have}/${r?.need}).`, no_reward: 'This business has not set a reward yet.', unknown_code: 'This sticker is not active.', demo_sticker: 'This is a demo sticker.', banned: 'This account is blocked.', not_signed_in: 'Sign in first.' };
+    toast('err', '⚠️', 'Could not redeem', R[r?.reason] || error?.message || r?.reason || 'unknown'); if (btn) { btn.disabled = false; btn.textContent = 'Use ChainLane points'; } return;
+  }
+  clPoints = r.cl_balance ?? Math.max(0, clPoints - (r.points || 0));
+  showGreen({ ...r, pickups: 0, cl: true });
+}
+function showGreen(r) {
+  vibrate([80, 40, 80, 40, 160]);
+  const at = new Date(r.at);
+  $('sheet-root').innerHTML = `<div class="sheet-bg" style="background:#052e16"><div class="sheet tall" style="background:#16a34a;color:#fff;text-align:center;padding-top:40px">
+    <div style="font-size:84px;line-height:1">✓</div>
+    <h2 style="color:#fff;font-size:30px;margin:10px 0 4px;justify-content:center">Redeemed</h2>
+    <div style="font-size:26px;font-weight:800;margin:10px 0">${esc(r.reward)}</div>
+    <div style="font-size:18px;opacity:.9">${esc(r.business)}</div>
+    <div style="font-size:22px;font-weight:800;margin-top:10px">${r.points} pts${r.pickups ? ` · ${r.pickups} pickup${r.pickups === 1 ? '' : 's'} x ${r.pts_each} pts` : ''}</div>
+    <div style="font-size:15px;opacity:.9;margin-top:4px">${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+    ${r.cl ? '<div style="margin-top:10px;background:rgba(255,255,255,.18);border-radius:10px;padding:8px 12px;font-weight:700">🎟️ Paid with ChainLane points</div>' : ''}
+    ${r.funded ? '<div style="margin-top:10px;background:rgba(255,255,255,.18);border-radius:10px;padding:8px 12px;font-weight:700">🔥 This one is on ChainLane</div>' : ''}
+    <div id="counter-left" style="margin-top:22px;font-size:14px;opacity:.85">Show this screen to the staff · closes in 2:00</div>
+    <button class="btn" style="margin-top:18px;background:#fff;color:#14532d" onclick="clearInterval(counterTimer);closeSheet();loadBalances();setTimeout(() => sheetGotIt('${r.redemption_id || r.id || ''}', '${r.business_id || ''}', '${esc(r.reward || '').replace(/'/g, '')}'), 300)">Done</button></div></div>`;
+  let left = 120; clearInterval(counterTimer);
+  counterTimer = setInterval(() => { left--; const el = $('counter-left'); if (!el) { clearInterval(counterTimer); return; } el.textContent = `Show this screen to the staff · closes in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; if (left <= 0) { clearInterval(counterTimer); closeSheet(); loadBalances(); } }, 1000);
+  loadBalances();
 }
 async function doCounterRedeem(code) {
   const btn = document.querySelector('#sheet-body .btn-primary'); if (btn) { btn.disabled = true; btn.textContent = 'Redeeming…'; }
@@ -1553,6 +1585,7 @@ function showWelcome(name, returning) {
     <h1 style="margin:0 0 14px">${returning ? "You're still on the list" : "You're on the list"}${name ? ', ' + esc(name.split(' ')[0]) : ''}!</h1>
     <p style="font-size:16px;line-height:1.55;color:#d6dbe6;margin:0 0 14px">${returning ? 'ChainLane is not open to drivers yet. Your spot is saved - we will email you the moment the map opens.' : "Thanks for joining the ChainLane driver waitlist. We'll email you the moment ChainLane goes live in your area."}</p>
     <p style="font-size:16px;line-height:1.55;color:#d6dbe6;margin:0 0 14px">Public launch is <b style="color:#fff">January 31, 2027</b>. Collecting is free until then.</p>
+    <p style="font-size:17px;line-height:1.5;color:var(--gold);font-weight:700;margin:0 0 14px">You have 100 ChainLane points waiting. Use them at any ChainLane business once we open.</p>
     <p style="font-size:16px;line-height:1.55;color:#d6dbe6;margin:0 0 28px">Thanks again for being part of this. Get ready to earn free stuff and discounts from your favorite local businesses — just by driving.</p>
     <button class="btn btn-primary" onclick="closeWelcome()">Got it</button>
     <p class="fine" style="margin-top:14px">Nothing else to do for now. We'll be in touch — this takes you back to mychainlane.com.</p>
@@ -2074,7 +2107,8 @@ async function sheetRewards() {
   const pending = (reds || []).filter(r => r.status === 'pending');
   const used = (reds || []).filter(r => r.status !== 'pending');
   const total = (bals || []).reduce((s, b) => s + b.balance, 0);
-  let html = `<div class="stat-grid"><div class="stat"><b>${total}</b><span>points available</span></div><div class="stat"><b>${pending.length}</b><span>QR codes waiting to be scanned</span></div></div>
+  let html = `<div class="stat-grid"><div class="stat"><b>${total}</b><span>business points</span></div><div class="stat"><b style="color:var(--gold)">${clPoints}</b><span>ChainLane points</span></div></div>
+    ${clPoints > 0 ? `<div class="reward-box" style="border-color:var(--gold)"><h3 style="color:var(--gold)">🎟️ ${clPoints} ChainLane points - a gift from ChainLane</h3><p>Use them at <b>any</b> ChainLane business: scan the ChainLane sticker at the counter and tap "Use ChainLane points". Once per business per day.</p></div>` : ''}
     <div class="reward-box" style="border-color:var(--accent)"><h3>At the counter: scan the ChainLane sticker</h3><p>When you have enough points, use your phone camera on the sticker at the register. Your screen turns green - show it to the staff. No app scanning needed.</p></div>`;
   if (pending.length) {
     html += `<h3 style="font-size:14px;margin:6px 0 8px">Show this at the counter</h3>` + pending.map(r => {
