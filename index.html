@@ -377,7 +377,10 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v93';
+const BUILD = 'v96';
+const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
+let styleIs3D = false;
+let nav3dFlat = false;   // remembered across re-routes: false = 3D view on (showcase)
 const NAV3D_EMAILS = ['driver.showcase@mychainlane.com'];   // driver's-eye navigation: showcase account only for now
 function nav3d() { return !!(session?.user?.email && NAV3D_EMAILS.includes(session.user.email.toLowerCase())); }
 setInterval(() => { if (typeof drawMarkers === 'function' && Object.keys(markers || {}).length) drawMarkers(); }, 60000);
@@ -828,7 +831,7 @@ function onPos(pos) {
     // zoom in as a turn gets close so you can see exactly where to go
     let z = mph > 25 ? 15.5 : 16.5;
     const nx = nav.steps?.[nav.stepIdx + 1]; if (nx) { const dT = distM(lat, lng, nx.maneuver.location[1], nx.maneuver.location[0]); if (dT < 120) z = 18; else if (dT < 300) z = 17.2; }
-    if (nav3d() && !nav.flat) { z = Math.min(18.5, z + 1.2); map.easeTo({ center: c, zoom: z, pitch: 70, bearing: b, duration: 900, padding: { bottom: 240, top: 140 } }); }
+    if (nav3d() && !nav.flat) { z = Math.min(18.6, z + 1.4); map.easeTo({ center: c, zoom: z, pitch: 72, bearing: b, duration: 900, padding: { bottom: 250, top: 140 } }); }
     else map.easeTo({ center: c, zoom: z, pitch: 55, bearing: b, duration: 900, padding: { bottom: 160, top: 200 } });
   }
   setPill('live', isSubscribed() ? (mph ? `Collecting · ${mph} mph` : 'Collecting') : 'Viewing');
@@ -974,7 +977,7 @@ async function startNavMulti(nodeIds, dest) {
   closeSheet(); { const fq = $('find-q'); if (fq) fq.value = ''; hideSug(); }
   if (dest) { lastDest = dest; localStorage.setItem('cl_lastdest', JSON.stringify(dest)); rememberDest(dest); }
   showDestMarker(dest || null);
-  nav = { node: n, nodes: sel, dest: dest || null, mode: 'driving', routes: [], sel: 0, route: null, steps: [], stepIdx: 0, offCount: 0, spoken: {}, lastReroute: 0 };
+  nav = { node: n, nodes: sel, dest: dest || null, mode: 'driving', routes: [], sel: 0, route: null, steps: [], stepIdx: 0, offCount: 0, spoken: {}, lastReroute: 0, flat: nav3dFlat };
   sel.forEach(x => Promise.resolve(sb.rpc('start_nav', { p_node_id: x.id })).catch(() => {}));
   if (n) setFocus(n.campaigns?.business_id, n.campaigns?.business_name);
   setNavModeLabel();
@@ -982,35 +985,65 @@ async function startNavMulti(nodeIds, dest) {
   if (nearOpen) toggleNear();
   $('n-main').textContent = 'Getting route…'; $('n-sub').textContent = sel.map(x => x.campaigns?.business_name || 'token').join(' → ') + (dest ? (sel.length ? ' → ' : '') + dest.name.split(',')[0] : '');
   $('t-ic').textContent = '🧭'; $('t-dist').textContent = ''; $('t-ins').textContent = 'Finding the best routes…'; $('t-then').textContent = '';
-  if (!map.getSource('route')) {
-    map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addSource('route-alt', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addSource('route-lead', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({ id: 'route-lead-line', type: 'line', source: 'route-lead', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 4, 'line-opacity': 0.7, 'line-dasharray': [0.5, 2] } });
-    map.addLayer({ id: 'route-alt-line', type: 'line', source: 'route-alt', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#94A3B8', 'line-width': 5, 'line-opacity': 0.5, 'line-dasharray': [1.5, 1.5] } });
-    map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0A0F1E', 'line-width': 10, 'line-opacity': 0.6 } });
-    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 6, 'line-opacity': 0.95 } });
-  }
-  if (nav3d()) {   // driver's-eye ribbon: glow under the line, chevrons along it
-    if (!map.getLayer('route-glow')) map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 22, 'line-opacity': 0.18, 'line-blur': 6 } }, 'route-casing');
-    map.setPaintProperty('route-casing', 'line-width', 16); map.setPaintProperty('route-line', 'line-width', 11);
-    if (!map.getLayer('route-chev')) map.addLayer({ id: 'route-chev', type: 'symbol', source: 'route', layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'text-field': '\u25B2', 'text-size': 13, 'text-rotate': 90, 'text-keep-upright': false, 'text-allow-overlap': true, 'text-ignore-placement': true, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'] }, paint: { 'text-color': '#ffffff', 'text-opacity': 0.9 } });
-    if (!$('nav-2d')) { const b = document.createElement('button'); b.id = 'nav-2d'; b.textContent = '2D'; b.setAttribute('aria-label', 'Flat map'); b.style.cssText = 'position:absolute;right:14px;bottom:235px;z-index:11;width:44px;height:44px;border-radius:14px;border:1px solid #2a3447;background:rgba(13,19,32,0.92);color:#19C3F7;font-weight:800;font-size:12px'; b.onclick = () => { nav.flat = !nav.flat; b.textContent = nav.flat ? '3D' : '2D'; nav3dCam(); }; $('map').parentNode.appendChild(b); }
-    $('nav-2d').style.display = ''; $('nav-2d').textContent = nav.flat ? '3D' : '2D'; setTimeout(nav3dCam, 400);
-  }
+  ensureRouteLayers();
+  if (nav3d()) navExtras();
   showPuck(true);
   await fetchRoutes(true);
   navTimer = setInterval(navTick, 1000);
 }
 function setNavModeLabel() { $('n-mode').textContent = nav?.mode === 'walking' ? '🚶 Walk' : '🚗 Drive'; }
 function toggleNavMode() { if (!nav) return; nav.mode = nav.mode === 'walking' ? 'driving' : 'walking'; setNavModeLabel(); fetchRoutes(true); }
+function ensureRouteLayers() {
+  if (map.getSource('route')) return;
+    map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addSource('route-alt', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addSource('route-lead', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    const slot = styleIs3D ? { slot: 'middle' } : {};
+    map.addLayer({ ...slot, id: 'route-lead-line', type: 'line', source: 'route-lead', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 4, 'line-opacity': 0.7, 'line-dasharray': [0.5, 2] } });
+    map.addLayer({ ...slot, id: 'route-alt-line', type: 'line', source: 'route-alt', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#94A3B8', 'line-width': 5, 'line-opacity': 0.5, 'line-dasharray': [1.5, 1.5] } });
+    map.addLayer({ ...slot, id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0A0F1E', 'line-width': 10, 'line-opacity': 0.6 } });
+    map.addLayer({ ...slot, id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 6, 'line-opacity': 0.95 } });
+}
+function navExtras() {
+  // driver's-eye ribbon: glow under the line, chevrons along it
+  const slot = styleIs3D ? { slot: 'middle' } : {}, topSlot = styleIs3D ? { slot: 'top' } : {};
+    if (!map.getLayer('route-glow')) map.addLayer({ ...slot, id: 'route-glow', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 22, 'line-opacity': 0.18, 'line-blur': 6 } }, 'route-casing');
+    map.setPaintProperty('route-casing', 'line-width', 16); map.setPaintProperty('route-line', 'line-width', 11);
+    if (!map.getLayer('route-chev')) map.addLayer({ ...topSlot, id: 'route-chev', type: 'symbol', source: 'route', layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'text-field': '\u25B2', 'text-size': 13, 'text-rotate': 90, 'text-keep-upright': false, 'text-allow-overlap': true, 'text-ignore-placement': true, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'] }, paint: { 'text-color': '#ffffff', 'text-opacity': 0.9 } });
+    if (!$('nav-2d')) { const b = document.createElement('button'); b.id = 'nav-2d'; b.textContent = '3D: on'; b.setAttribute('aria-label', 'Toggle 3D view'); b.style.cssText = 'position:absolute;left:14px;bottom:235px;z-index:11;height:40px;padding:0 14px;border-radius:14px;border:1px solid #19C3F7;background:rgba(13,19,32,0.92);color:#19C3F7;font-weight:800;font-size:13px'; b.onclick = () => { nav.flat = !nav.flat; nav3dFlat = nav.flat; b.textContent = nav.flat ? '3D: off' : '3D: on'; nav3dCam(); }; $('map').parentNode.appendChild(b); }
+    $('nav-2d').style.display = ''; $('nav-2d').textContent = nav.flat ? '3D: off' : '3D: on'; setTimeout(nav3dCam, 400);
+  }
+
+/* ---- showcase 3D: swap the whole map style while navigating; 3D off = today's map ---- */
+function setNavStyle(on3d) {
+  if (styleIs3D === on3d) return; styleIs3D = on3d;
+  const cam = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
+  map.once('style.load', () => {
+    if (on3d) { try { map.setConfigProperty('basemap', 'lightPreset', 'night'); map.setConfigProperty('basemap', 'show3dObjects', true); map.setConfigProperty('basemap', 'showPointOfInterestLabels', false); map.setConfigProperty('basemap', 'showTransitLabels', false); } catch (e) { console.warn('standard config', e); } }
+    if (nav) { ensureRouteLayers(); navExtras(); if (nav.route) applyRoute(false); }
+    map.jumpTo(cam);
+  });
+  map.setStyle(on3d ? STYLE_3D : STYLE_2D);
+}
+function navBuildings(on) {   // 3D buildings from the map's own data (showcase 3D view only)
+  try {
+    if (on && !map.getLayer('nav-3d-buildings')) {
+      const labelLayer = (map.getStyle().layers || []).find(l => l.type === 'symbol' && l.layout && l.layout['text-field']);
+      map.addLayer({ id: 'nav-3d-buildings', source: 'composite', 'source-layer': 'building', filter: ['==', 'extrude', 'true'], type: 'fill-extrusion', minzoom: 14,
+        paint: { 'fill-extrusion-color': '#2f3a4e', 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['get', 'height']], 'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['get', 'min_height']], 'fill-extrusion-opacity': 0.85, 'fill-extrusion-vertical-gradient': true } }, labelLayer ? labelLayer.id : undefined);
+    }
+    if (map.getLayer('nav-3d-buildings')) map.setLayoutProperty('nav-3d-buildings', 'visibility', on ? 'visible' : 'none');
+  } catch (e) { console.warn('buildings', e); }
+}
 function nav3dCam() {   // apply the chosen view right away (does not wait for the next GPS fix)
   if (!nav) return; const c = lastPos ? [lastPos.lng, lastPos.lat] : map.getCenter(); const b = (lastPos && lastPos.heading != null) ? lastPos.heading : map.getBearing();
+  setNavStyle(!nav.flat);
   if (nav.flat) map.easeTo({ center: c, zoom: 16.5, pitch: 55, bearing: b, duration: 700, padding: { bottom: 160, top: 200 } });
-  else map.easeTo({ center: c, zoom: 17.7, pitch: 70, bearing: b, duration: 700, padding: { bottom: 240, top: 140 } });
+  else map.easeTo({ center: c, zoom: 17.9, pitch: 72, bearing: b, duration: 700, padding: { bottom: 250, top: 140 } });
+  toast('info', nav.flat ? '🗺️' : '🏙️', nav.flat ? 'Flat view' : '3D view', nav.flat ? '' : 'Showcase preview - tap 2D to flatten');
 }
 function stopNav() {
-  if (nav3d()) { try { map.setPaintProperty('route-casing', 'line-width', 10); map.setPaintProperty('route-line', 'line-width', 6); } catch (e) {} if ($('nav-2d')) $('nav-2d').style.display = 'none'; }
+  if (nav3d()) { try { map.setPaintProperty('route-casing', 'line-width', 10); map.setPaintProperty('route-line', 'line-width', 6); } catch (e) {} if ($('nav-2d')) $('nav-2d').style.display = 'none'; setNavStyle(false); }
   const fq = $('find-q'); if (fq) fq.value = ''; hideSug();
   if (nav) (nav.nodes || (nav.node ? [nav.node] : [])).forEach(x => Promise.resolve(sb.rpc('end_nav', { p_node_id: x.id })).catch(() => {}));
   nav = null; showDestMarker(null); if (navTimer) { clearInterval(navTimer); navTimer = null; }
