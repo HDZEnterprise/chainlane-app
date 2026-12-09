@@ -377,12 +377,12 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v96';
+const BUILD = 'v97';
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
 let styleIs3D = false;
 let nav3dFlat = false;   // remembered across re-routes: false = 3D view on (showcase)
 const NAV3D_EMAILS = ['driver.showcase@mychainlane.com'];   // driver's-eye navigation: showcase account only for now
-function nav3d() { return !!(session?.user?.email && NAV3D_EMAILS.includes(session.user.email.toLowerCase())); }
+function nav3d() { return true; }   // 3D navigation approved for every driver (toggle stays)
 setInterval(() => { if (typeof drawMarkers === 'function' && Object.keys(markers || {}).length) drawMarkers(); }, 60000);
 const CHAIN_SVG = (on, sz) => `<svg viewBox="0 0 24 24" width="${sz || 18}" height="${sz || 18}" style="vertical-align:-3px" fill="none" stroke="${on ? '#EAB308' : 'rgba(148,163,184,.35)'}" stroke-width="2.4" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>`;
 const chainsHtml = (n, sz) => `<span style="white-space:nowrap;display:inline-block">${[1,2,3,4,5].map(i => CHAIN_SVG(i <= Math.round(n || 0), sz)).join('')}</span>`;
@@ -998,7 +998,7 @@ function ensureRouteLayers() {
     map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('route-alt', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('route-lead', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    const slot = styleIs3D ? { slot: 'middle' } : {};
+    const slot = styleIs3D ? { slot: 'top' } : {};
     map.addLayer({ ...slot, id: 'route-lead-line', type: 'line', source: 'route-lead', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 4, 'line-opacity': 0.7, 'line-dasharray': [0.5, 2] } });
     map.addLayer({ ...slot, id: 'route-alt-line', type: 'line', source: 'route-alt', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#94A3B8', 'line-width': 5, 'line-opacity': 0.5, 'line-dasharray': [1.5, 1.5] } });
     map.addLayer({ ...slot, id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0A0F1E', 'line-width': 10, 'line-opacity': 0.6 } });
@@ -1006,7 +1006,7 @@ function ensureRouteLayers() {
 }
 function navExtras() {
   // driver's-eye ribbon: glow under the line, chevrons along it
-  const slot = styleIs3D ? { slot: 'middle' } : {}, topSlot = styleIs3D ? { slot: 'top' } : {};
+  const slot = styleIs3D ? { slot: 'top' } : {}, topSlot = styleIs3D ? { slot: 'top' } : {};
     if (!map.getLayer('route-glow')) map.addLayer({ ...slot, id: 'route-glow', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 22, 'line-opacity': 0.18, 'line-blur': 6 } }, 'route-casing');
     map.setPaintProperty('route-casing', 'line-width', 16); map.setPaintProperty('route-line', 'line-width', 11);
     if (!map.getLayer('route-chev')) map.addLayer({ ...topSlot, id: 'route-chev', type: 'symbol', source: 'route', layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'text-field': '\u25B2', 'text-size': 13, 'text-rotate': 90, 'text-keep-upright': false, 'text-allow-overlap': true, 'text-ignore-placement': true, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'] }, paint: { 'text-color': '#ffffff', 'text-opacity': 0.9 } });
@@ -1040,7 +1040,6 @@ function nav3dCam() {   // apply the chosen view right away (does not wait for t
   setNavStyle(!nav.flat);
   if (nav.flat) map.easeTo({ center: c, zoom: 16.5, pitch: 55, bearing: b, duration: 700, padding: { bottom: 160, top: 200 } });
   else map.easeTo({ center: c, zoom: 17.9, pitch: 72, bearing: b, duration: 700, padding: { bottom: 250, top: 140 } });
-  toast('info', nav.flat ? '🗺️' : '🏙️', nav.flat ? 'Flat view' : '3D view', nav.flat ? '' : 'Showcase preview - tap 2D to flatten');
 }
 function stopNav() {
   if (nav3d()) { try { map.setPaintProperty('route-casing', 'line-width', 10); map.setPaintProperty('route-line', 'line-width', 6); } catch (e) {} if ($('nav-2d')) $('nav-2d').style.display = 'none'; setNavStyle(false); }
