@@ -377,7 +377,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v92';
+const BUILD = 'v93';
 const NAV3D_EMAILS = ['driver.showcase@mychainlane.com'];   // driver's-eye navigation: showcase account only for now
 function nav3d() { return !!(session?.user?.email && NAV3D_EMAILS.includes(session.user.email.toLowerCase())); }
 setInterval(() => { if (typeof drawMarkers === 'function' && Object.keys(markers || {}).length) drawMarkers(); }, 60000);
@@ -828,7 +828,7 @@ function onPos(pos) {
     // zoom in as a turn gets close so you can see exactly where to go
     let z = mph > 25 ? 15.5 : 16.5;
     const nx = nav.steps?.[nav.stepIdx + 1]; if (nx) { const dT = distM(lat, lng, nx.maneuver.location[1], nx.maneuver.location[0]); if (dT < 120) z = 18; else if (dT < 300) z = 17.2; }
-    if (nav3d() && !nav.flat) { z = Math.min(18.3, z + 0.8); map.easeTo({ center: c, zoom: z, pitch: 64, bearing: b, duration: 900, padding: { bottom: 220, top: 160 } }); }
+    if (nav3d() && !nav.flat) { z = Math.min(18.5, z + 1.2); map.easeTo({ center: c, zoom: z, pitch: 70, bearing: b, duration: 900, padding: { bottom: 240, top: 140 } }); }
     else map.easeTo({ center: c, zoom: z, pitch: 55, bearing: b, duration: 900, padding: { bottom: 160, top: 200 } });
   }
   setPill('live', isSubscribed() ? (mph ? `Collecting · ${mph} mph` : 'Collecting') : 'Viewing');
@@ -995,8 +995,8 @@ async function startNavMulti(nodeIds, dest) {
     if (!map.getLayer('route-glow')) map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 22, 'line-opacity': 0.18, 'line-blur': 6 } }, 'route-casing');
     map.setPaintProperty('route-casing', 'line-width', 16); map.setPaintProperty('route-line', 'line-width', 11);
     if (!map.getLayer('route-chev')) map.addLayer({ id: 'route-chev', type: 'symbol', source: 'route', layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'text-field': '\u25B2', 'text-size': 13, 'text-rotate': 90, 'text-keep-upright': false, 'text-allow-overlap': true, 'text-ignore-placement': true, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'] }, paint: { 'text-color': '#ffffff', 'text-opacity': 0.9 } });
-    if (!$('nav-2d')) { const b = document.createElement('button'); b.id = 'nav-2d'; b.textContent = '2D'; b.setAttribute('aria-label', 'Flat map'); b.style.cssText = 'position:absolute;right:14px;bottom:235px;z-index:11;width:44px;height:44px;border-radius:14px;border:1px solid #2a3447;background:rgba(13,19,32,0.92);color:#19C3F7;font-weight:800;font-size:12px'; b.onclick = () => { nav.flat = !nav.flat; b.textContent = nav.flat ? '3D' : '2D'; if (nav.flat) map.easeTo({ pitch: 55 }); }; $('map').parentNode.appendChild(b); }
-    $('nav-2d').style.display = '';
+    if (!$('nav-2d')) { const b = document.createElement('button'); b.id = 'nav-2d'; b.textContent = '2D'; b.setAttribute('aria-label', 'Flat map'); b.style.cssText = 'position:absolute;right:14px;bottom:235px;z-index:11;width:44px;height:44px;border-radius:14px;border:1px solid #2a3447;background:rgba(13,19,32,0.92);color:#19C3F7;font-weight:800;font-size:12px'; b.onclick = () => { nav.flat = !nav.flat; b.textContent = nav.flat ? '3D' : '2D'; nav3dCam(); }; $('map').parentNode.appendChild(b); }
+    $('nav-2d').style.display = ''; $('nav-2d').textContent = nav.flat ? '3D' : '2D'; setTimeout(nav3dCam, 400);
   }
   showPuck(true);
   await fetchRoutes(true);
@@ -1004,6 +1004,11 @@ async function startNavMulti(nodeIds, dest) {
 }
 function setNavModeLabel() { $('n-mode').textContent = nav?.mode === 'walking' ? '🚶 Walk' : '🚗 Drive'; }
 function toggleNavMode() { if (!nav) return; nav.mode = nav.mode === 'walking' ? 'driving' : 'walking'; setNavModeLabel(); fetchRoutes(true); }
+function nav3dCam() {   // apply the chosen view right away (does not wait for the next GPS fix)
+  if (!nav) return; const c = lastPos ? [lastPos.lng, lastPos.lat] : map.getCenter(); const b = (lastPos && lastPos.heading != null) ? lastPos.heading : map.getBearing();
+  if (nav.flat) map.easeTo({ center: c, zoom: 16.5, pitch: 55, bearing: b, duration: 700, padding: { bottom: 160, top: 200 } });
+  else map.easeTo({ center: c, zoom: 17.7, pitch: 70, bearing: b, duration: 700, padding: { bottom: 240, top: 140 } });
+}
 function stopNav() {
   if (nav3d()) { try { map.setPaintProperty('route-casing', 'line-width', 10); map.setPaintProperty('route-line', 'line-width', 6); } catch (e) {} if ($('nav-2d')) $('nav-2d').style.display = 'none'; }
   const fq = $('find-q'); if (fq) fq.value = ''; hideSug();
