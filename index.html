@@ -377,7 +377,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v97';
+const BUILD = 'v99';
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
 let styleIs3D = false;
 let nav3dFlat = false;   // remembered across re-routes: false = 3D view on (showcase)
@@ -999,10 +999,10 @@ function ensureRouteLayers() {
     map.addSource('route-alt', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('route-lead', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     const slot = styleIs3D ? { slot: 'top' } : {};
-    map.addLayer({ ...slot, id: 'route-lead-line', type: 'line', source: 'route-lead', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 4, 'line-opacity': 0.7, 'line-dasharray': [0.5, 2] } });
+    map.addLayer({ ...slot, id: 'route-lead-line', type: 'line', source: 'route-lead', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#8DF0FF', 'line-width': 4, 'line-opacity': 0.7, 'line-dasharray': [0.5, 2] } });
     map.addLayer({ ...slot, id: 'route-alt-line', type: 'line', source: 'route-alt', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#94A3B8', 'line-width': 5, 'line-opacity': 0.5, 'line-dasharray': [1.5, 1.5] } });
     map.addLayer({ ...slot, id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0A0F1E', 'line-width': 10, 'line-opacity': 0.6 } });
-    map.addLayer({ ...slot, id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 6, 'line-opacity': 0.95 } });
+    map.addLayer({ ...slot, id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#8DF0FF', 'line-width': 6, 'line-opacity': 0.95 } });
 }
 function navExtras() {
   // driver's-eye ribbon: glow under the line, chevrons along it
@@ -1384,10 +1384,25 @@ async function doCounterRedeem(code) {
     <div style="font-size:15px;opacity:.9;margin-top:4px">${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
     ${r.funded ? '<div style="margin-top:10px;background:rgba(255,255,255,.18);border-radius:10px;padding:8px 12px;font-weight:700">🔥 This one is on ChainLane</div>' : ''}
     <div id="counter-left" style="margin-top:22px;font-size:14px;opacity:.85">Show this screen to the staff · closes in 2:00</div>
-    <button class="btn" style="margin-top:18px;background:#fff;color:#14532d" onclick="clearInterval(counterTimer);closeSheet();loadBalances();setTimeout(() => sheetHowWasIt('${r.business_id || ''}'), 300)">Done</button></div></div>`;
+    <button class="btn" style="margin-top:18px;background:#fff;color:#14532d" onclick="clearInterval(counterTimer);closeSheet();loadBalances();setTimeout(() => sheetGotIt('${r.redemption_id || r.id || ''}', '${r.business_id || ''}', '${esc(r.reward || '').replace(/'/g, '')}'), 300)">Done</button></div></div>`;
   let left = 120; clearInterval(counterTimer);
   counterTimer = setInterval(() => { left--; const el = $('counter-left'); if (!el) { clearInterval(counterTimer); return; } el.textContent = `Show this screen to the staff · closes in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; if (left <= 0) { clearInterval(counterTimer); closeSheet(); loadBalances(); } }, 1000);
   loadBalances();
+}
+function sheetGotIt(rid, bid, reward) {   // did the business hand over the reward? (feeds the admin check)
+  const bz = bizInfo[bid] || {};
+  sheet('Did you get your reward?', bz.business_name || '', `
+    <p style="font-size:14px;color:var(--muted);margin-bottom:10px">${esc(reward || 'Your reward')}${bz.business_name ? ' at ' + esc(bz.business_name) : ''}. Your answer goes to the ChainLane team so we can make sure every reward is honored.</p>
+    <button class="btn btn-primary" onclick="confirmGot('${rid}', true, '${bid}')">Yes, got it ✓</button>
+    <button class="btn btn-ghost" style="margin-top:10px;border-color:#f87171;color:#fca5a5" onclick="confirmGot('${rid}', false, '${bid}')">No, I did not get it</button>
+    <button class="btn btn-ghost" style="margin-top:10px" onclick="closeSheet()">Later (you can answer in History)</button>`);
+}
+async function confirmGot(rid, got, bid) {
+  let note = null;
+  if (!got) { note = prompt('What happened? (optional)') || null; }
+  if (rid) { const { data } = await sb.rpc('driver_confirm_redemption', { p_id: rid, p_got: got, p_note: note }); if (!data?.ok) toast('err', '⚠️', 'Could not save', 'Try again from History'); }
+  toast(got ? 'ok' : 'info', got ? '✅' : '📝', got ? 'Thanks!' : 'We will look into it', got ? 'Enjoy your reward' : 'The ChainLane team has been notified');
+  if (got && bid) setTimeout(() => sheetHowWasIt(bid), 400); else closeSheet();
 }
 function sheetHowWasIt(bid) {
   const bz = bizInfo[bid] || {};
@@ -2100,11 +2115,18 @@ async function claimReward(businessId, businessName, cost) {
 }
 
 async function sheetHistory() {
-  sheet('History', 'Your last 50 collections.', '<div class="empty">Loading…</div>');
-  const { data } = await sb.from('points_ledger').select('points_awarded,token_type,collected_at,campaigns(business_name)')
-    .eq('user_id', session.user.id).eq('status', 'awarded').eq('is_demo', WORLD).order('collected_at', { ascending: false }).limit(50);
-  if (!data?.length) { $('sheet-body').innerHTML = '<div class="empty">No collections yet. Subscribe and drive past a token to earn your first points.</div>'; return; }
-  $('sheet-body').innerHTML = data.map(r => `
+  sheet('History', 'Your rewards and last 50 collections.', '<div class="empty">Loading…</div>');
+  const [{ data }, { data: reds }] = await Promise.all([
+    sb.from('points_ledger').select('points_awarded,token_type,collected_at,campaigns(business_name)').eq('user_id', session.user.id).eq('status', 'awarded').eq('is_demo', WORLD).order('collected_at', { ascending: false }).limit(50),
+    sb.from('redemptions').select('id,business_id,redeemed_at,points_deducted,driver_confirmed,channel').eq('user_id', session.user.id).eq('status', 'redeemed').eq('is_demo', WORLD).order('redeemed_at', { ascending: false }).limit(20)]);
+  const redHtml = (reds || []).length ? `<div class="r-sub" style="margin:0 0 6px;font-weight:700;color:#fff">Rewards redeemed</div>` + reds.map(r => { const bz = bizInfo[r.business_id] || {}; return `
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <div>${esc(bz.business_name || 'Business')}<div class="r-sub">${fmtDate(r.redeemed_at)} · ${r.points_deducted} pts</div></div>
+      ${r.driver_confirmed === true ? '<span class="r-sub" style="color:#86efac">Got it ✓</span>' : r.driver_confirmed === false ? '<span class="r-sub" style="color:#fca5a5">Reported: not received</span>' :
+        `<span style="display:flex;gap:6px"><button class="btn btn-ghost" style="padding:6px 10px;font-size:12px" onclick="confirmGot('${r.id}', true, '${r.business_id}');setTimeout(sheetHistory, 600)">Got it ✓</button><button class="btn btn-ghost" style="padding:6px 10px;font-size:12px;border-color:#f87171;color:#fca5a5" onclick="confirmGot('${r.id}', false, '${r.business_id}');setTimeout(sheetHistory, 600)">Didn't get it</button></span>`}
+    </div>`; }).join('') + `<div class="r-sub" style="margin:14px 0 6px;font-weight:700;color:#fff">Collections</div>` : '';
+  if (!data?.length && !redHtml) { $('sheet-body').innerHTML = '<div class="empty">No collections yet. Subscribe and drive past a token to earn your first points.</div>'; return; }
+  $('sheet-body').innerHTML = redHtml + (data || []).map(r => `
     <div class="row">
       <div>${esc(r.campaigns?.business_name || 'Token')}<div class="r-sub">${esc(TYPE_NAMES[r.token_type] || r.token_type)} · ${fmtDate(r.collected_at)}</div></div>
       <span class="r-pts" style="color:${COLORS[r.token_type] || '#00D4FF'}">+${r.points_awarded}</span>
