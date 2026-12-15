@@ -378,7 +378,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v101';
+const BUILD = 'v102';
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
@@ -1006,8 +1006,8 @@ function ensureRouteLayers() {
     const slot = styleIs3D ? { slot: 'top' } : {};
     map.addLayer({ ...slot, id: 'route-lead-line', type: 'line', source: 'route-lead', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#8DF0FF', 'line-width': 4, 'line-opacity': 0.7, 'line-dasharray': [0.5, 2] } });
     map.addLayer({ ...slot, id: 'route-alt-line', type: 'line', source: 'route-alt', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#94A3B8', 'line-width': 5, 'line-opacity': 0.5, 'line-dasharray': [1.5, 1.5] } });
-    map.addLayer({ ...slot, id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0A0F1E', 'line-width': 10, 'line-opacity': 0.6 } });
-    map.addLayer({ ...slot, id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#8DF0FF', 'line-width': 6, 'line-opacity': 0.95 } });
+    map.addLayer({ ...slot, id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#A855F7', 'line-width': 11, 'line-opacity': 1 } });
+    map.addLayer({ ...slot, id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#8DF0FF', 'line-width': 7, 'line-opacity': 1 } });
 }
 function navExtras() {
   // driver's-eye ribbon: glow under the line, chevrons along it
