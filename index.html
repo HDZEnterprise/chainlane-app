@@ -113,8 +113,8 @@
     .fab { position: absolute; z-index: 10; bottom: calc(72px + var(--safe-bottom)); width: 46px; height: 46px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 4px 14px rgba(0,0,0,0.4); }
     .fab.left { left: 12px; }
     .fab.right { right: 12px; }
-    .puck { width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.6)); transition: transform 0.25s linear; }
-    .puck svg { width: 46px; height: 46px; }
+    .puck { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.6)); transition: transform 0.25s linear; }
+    .puck svg { width: 60px; height: 60px; }
     .puck.off svg path.body { fill: #F97316; }
     .turn { position: absolute; left: 12px; right: 12px; top: calc(118px + var(--safe-top)); z-index: 14; background: rgba(17,24,39,0.97); border: 1px solid var(--accent); border-radius: 14px; padding: 12px 14px; display: none; align-items: center; gap: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
     .turn.on { display: flex; }
@@ -378,7 +378,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v102';
+const BUILD = 'v103';
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
@@ -936,7 +936,7 @@ function openStripe() {
 
 /* ---------------- In-app navigation ---------------- */
 let nav = null, navTimer = null, puck = null;
-const PUCK_SVG = `<svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="21" fill="rgba(0,212,255,0.18)"/><path class="body" d="M23 5 L35 37 L23 30 L11 37 Z" fill="#00D4FF" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+const PUCK_SVG = `<svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="21" fill="rgba(0,212,255,0.14)"/><path class="body" d="M23 4 L36 38 L23 30 L10 38 Z" fill="#0077B6" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`;
 
 let destTimer = null, destMarker = null;
 let destLabel = null;
