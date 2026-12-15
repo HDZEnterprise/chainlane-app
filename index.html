@@ -384,7 +384,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v107';
+const BUILD = 'v108';
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
@@ -717,7 +717,7 @@ function initMap() {
   map = new mapboxgl.Map({ container: 'map', style: 'mapbox://styles/mapbox/navigation-night-v1', center: DEFAULT_CENTER, zoom: 12, attributionControl: true });
   geolocate = new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showUserHeading: true, showAccuracyCircle: false, fitBoundsOptions: { maxZoom: 15 } });
   map.addControl(geolocate, 'bottom-right');
-  const tokZoom = () => { const z = map.getZoom(); const px = Math.max(32, Math.min(38, 9 + (z - 9) * 3)); /* never below 32px so the points stay readable zoomed out */ const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.remove('nolbl'); el.classList.toggle('names', z >= 12.5); };
+  const tokZoom = () => { const z = map.getZoom(); const px = Math.max(32, Math.min(38, 9 + (z - 9) * 3)); /* never below 32px so the points stay readable zoomed out */ const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.remove('nolbl'); el.classList.toggle('names', z >= 11); };
   map.on('zoom', tokZoom); tokZoom();
   map.on('moveend', placeNames); map.on('zoomend', placeNames);
   map.on('load', () => { try { geolocate.trigger(); } catch (e) {}
