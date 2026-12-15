@@ -378,7 +378,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v104';
+const BUILD = 'v105';
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
@@ -711,7 +711,7 @@ function initMap() {
   map = new mapboxgl.Map({ container: 'map', style: 'mapbox://styles/mapbox/navigation-night-v1', center: DEFAULT_CENTER, zoom: 12, attributionControl: true });
   geolocate = new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showUserHeading: true, showAccuracyCircle: false, fitBoundsOptions: { maxZoom: 15 } });
   map.addControl(geolocate, 'bottom-right');
-  const tokZoom = () => { const z = map.getZoom(); const px = Math.max(32, Math.min(38, 9 + (z - 9) * 3));   // never below 20px so the points stay readable when zoomed out const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.remove('nolbl'); };
+  const tokZoom = () => { const z = map.getZoom(); const px = Math.max(32, Math.min(38, 9 + (z - 9) * 3)); /* never below 32px so the points stay readable zoomed out */ const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.remove('nolbl'); };
   map.on('zoom', tokZoom); tokZoom();
   map.on('load', () => { try { geolocate.trigger(); } catch (e) {}
     // show businesses and places on the map (the navigation style hides most of them); tap one to go there
@@ -1004,15 +1004,15 @@ function ensureRouteLayers() {
     map.addSource('route-alt', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('route-lead', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     const slot = styleIs3D ? { slot: 'top' } : {};
-    map.addLayer({ ...slot, id: 'route-lead-line', type: 'line', source: 'route-lead', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#8DF0FF', 'line-width': 4, 'line-opacity': 0.7, 'line-dasharray': [0.5, 2] } });
-    map.addLayer({ ...slot, id: 'route-alt-line', type: 'line', source: 'route-alt', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#94A3B8', 'line-width': 5, 'line-opacity': 0.5, 'line-dasharray': [1.5, 1.5] } });
-    map.addLayer({ ...slot, id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#A855F7', 'line-width': 11, 'line-opacity': 1 } });
-    map.addLayer({ ...slot, id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#8DF0FF', 'line-width': 7, 'line-opacity': 1 } });
+    map.addLayer({ ...slot, id: 'route-lead-line', type: 'line', source: 'route-lead', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-emissive-strength': 1, 'line-color': '#8DF0FF', 'line-width': 4, 'line-opacity': 0.7, 'line-dasharray': [0.5, 2] } });
+    map.addLayer({ ...slot, id: 'route-alt-line', type: 'line', source: 'route-alt', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-emissive-strength': 1, 'line-color': '#94A3B8', 'line-width': 5, 'line-opacity': 0.5, 'line-dasharray': [1.5, 1.5] } });
+    map.addLayer({ ...slot, id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-emissive-strength': 1, 'line-color': '#A855F7', 'line-width': 11, 'line-opacity': 1 } });
+    map.addLayer({ ...slot, id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-emissive-strength': 1, 'line-color': '#8DF0FF', 'line-width': 7, 'line-opacity': 1 } });
 }
 function navExtras() {
   // driver's-eye ribbon: glow under the line, chevrons along it
   const slot = styleIs3D ? { slot: 'top' } : {}, topSlot = styleIs3D ? { slot: 'top' } : {};
-    if (!map.getLayer('route-glow')) map.addLayer({ ...slot, id: 'route-glow', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#00D4FF', 'line-width': 22, 'line-opacity': 0.18, 'line-blur': 6 } }, 'route-casing');
+    if (!map.getLayer('route-glow')) map.addLayer({ ...slot, id: 'route-glow', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-emissive-strength': 1, 'line-color': '#00D4FF', 'line-width': 22, 'line-opacity': 0.18, 'line-blur': 6 } }, 'route-casing');
     map.setPaintProperty('route-casing', 'line-width', 16); map.setPaintProperty('route-line', 'line-width', 11);
     if (!map.getLayer('route-chev')) map.addLayer({ ...topSlot, id: 'route-chev', type: 'symbol', source: 'route', layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'text-field': '\u25B2', 'text-size': 13, 'text-rotate': 90, 'text-keep-upright': false, 'text-allow-overlap': true, 'text-ignore-placement': true, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'] }, paint: { 'text-color': '#ffffff', 'text-opacity': 0.9 } });
     if (!$('nav-2d')) { const b = document.createElement('button'); b.id = 'nav-2d'; b.textContent = '3D: on'; b.setAttribute('aria-label', 'Toggle 3D view'); b.style.cssText = 'position:absolute;left:14px;bottom:235px;z-index:11;height:40px;padding:0 14px;border-radius:14px;border:1px solid #19C3F7;background:rgba(13,19,32,0.92);color:#19C3F7;font-weight:800;font-size:13px'; b.onclick = () => { nav.flat = !nav.flat; nav3dFlat = nav.flat; b.textContent = nav.flat ? '3D: off' : '3D: on'; nav3dCam(); }; $('map').parentNode.appendChild(b); }
