@@ -196,8 +196,11 @@
     .tok { width: var(--tokpx); height: var(--tokpx); border-radius: 50%; border: calc(var(--tokpx) * 0.09) solid #fff; display: flex; align-items: center; justify-content: center; font-size: calc(var(--tokpx) * 0.42); font-weight: 800; color: #fff; cursor: pointer; transition: transform 0.2s; box-shadow: 0 0 var(--tokglow) var(--glow, #00D4FF); }
     #map.nolbl .tok:not(.ad) { color: transparent; }   /* zoomed out: dots only, no number */
     .tok { position: relative; }
-    .tok .tok-name { display: none; position: absolute; top: 100%; left: 50%; transform: translate(-50%, 3px); white-space: nowrap; font-size: 11px; font-weight: 700; color: #00D4FF; background: rgba(10,15,30,.9); border: 1px solid #00D4FF; border-radius: 8px; padding: 2px 7px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: none; }
+    .tok .tok-name { display: none; position: absolute; top: 50%; left: 100%; transform: translate(5px, -50%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #00D4FF; background: rgba(10,15,30,.9); border: 1px solid #00D4FF; border-radius: 8px; padding: 2px 7px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: none; }
     #map.names .tok .tok-name { display: block; }   /* zoomed in: business name under the token */
+    .tok .tok-name.pos-b { top: 100%; left: 50%; transform: translate(-50%, 3px); }
+    .tok .tok-name.pos-l { top: 50%; left: auto; right: 100%; transform: translate(-5px, -50%); }
+    .tok .tok-name.pos-t { top: auto; bottom: 100%; left: 50%; transform: translate(-50%, -3px); }
     .cltok { display:inline-flex; width:26px; height:26px; border-radius:50%; background:var(--gold); border:2px solid #fff; align-items:center; justify-content:center; font-size:10px; font-weight:800; color:#1a1200; vertical-align:middle; margin-right:4px; box-shadow:0 0 8px var(--gold); flex:0 0 auto; }
     .approach .tok { --tokpx: 38px; width: 38px; height: 38px; border-width: 3px; font-size: 12px; box-shadow: none; }
     .tok.cool { opacity: 0.35; filter: grayscale(0.7); }
@@ -381,7 +384,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v106';
+const BUILD = 'v107';
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
@@ -716,6 +719,7 @@ function initMap() {
   map.addControl(geolocate, 'bottom-right');
   const tokZoom = () => { const z = map.getZoom(); const px = Math.max(32, Math.min(38, 9 + (z - 9) * 3)); /* never below 32px so the points stay readable zoomed out */ const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.remove('nolbl'); el.classList.toggle('names', z >= 12.5); };
   map.on('zoom', tokZoom); tokZoom();
+  map.on('moveend', placeNames); map.on('zoomend', placeNames);
   map.on('load', () => { try { geolocate.trigger(); } catch (e) {}
     // show businesses and places on the map (the navigation style hides most of them); tap one to go there
     try { map.getStyle().layers.filter(l => /poi-label|poi_label/.test(l.id)).forEach(l => {
@@ -755,6 +759,22 @@ async function loadNodes() {
   drawMarkers(); renderNear(true);
 }
 
+/* name labels: right of the token by default; if that would cover another token or label, try below, left, then above */
+function placeNames() {
+  const mapEl = $('map'); if (!mapEl || !mapEl.classList.contains('names')) return;
+  const px = parseFloat(getComputedStyle(mapEl).getPropertyValue('--tokpx')) || 30, r = px / 2 + 2;
+  const items = Object.keys(markers).map(id => { const m = markers[id], lbl = m.getElement().querySelector('.tok-name'); if (!lbl) return null; const p = m._lngLat ? map.project(m._lngLat) : m._pos; return p ? { lbl, x: p.x, y: p.y, w: lbl.offsetWidth || 80, h: lbl.offsetHeight || 20 } : null; }).filter(Boolean);
+  const toks = items.map(i => [i.x - r, i.y - r, i.x + r, i.y + r]);
+  const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const placed = [];
+  items.sort((a, b) => a.y - b.y).forEach(i => {
+    const cands = { b: [i.x - i.w / 2, i.y + r + 1, i.x + i.w / 2, i.y + r + 1 + i.h], r: [i.x + r + 3, i.y - i.h / 2, i.x + r + 3 + i.w, i.y + i.h / 2], l: [i.x - r - 3 - i.w, i.y - i.h / 2, i.x - r - 3, i.y + i.h / 2], t: [i.x - i.w / 2, i.y - r - 1 - i.h, i.x + i.w / 2, i.y - r - 1] };
+    let pick = 'r';
+    for (const k of ['r', 'b', 'l', 't']) { const box = cands[k]; if (!toks.some(t => hit(box, t)) && !placed.some(p => hit(box, p))) { pick = k; break; } }
+    placed.push(cands[pick]);
+    i.lbl.classList.remove('pos-b', 'pos-l', 'pos-t'); if (pick !== 'r') i.lbl.classList.add('pos-' + pick);
+  });
+}
 function drawMarkers() {
   const seen = new Set();
   nodes.forEach(n => {
@@ -777,6 +797,7 @@ function drawMarkers() {
     if (isAd(n)) { const lg = bizInfo[n.campaigns?.business_id]?.logo_url, el = markers[n.id].getElement(); if (lg && !el.classList.contains('logo')) { el.style.backgroundImage = `url("${lg}")`; el.classList.add('logo'); } }
   });
   Object.keys(markers).forEach(id => { if (!seen.has(id)) { markers[id].remove(); delete markers[id]; } });
+  setTimeout(placeNames, 50);
 }
 
 /* ---------------- Tracking + auto-collect ---------------- */
