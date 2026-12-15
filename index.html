@@ -195,6 +195,9 @@
     #map { --tokpx: 30px; --tokglow: 10px; }
     .tok { width: var(--tokpx); height: var(--tokpx); border-radius: 50%; border: calc(var(--tokpx) * 0.09) solid #fff; display: flex; align-items: center; justify-content: center; font-size: calc(var(--tokpx) * 0.42); font-weight: 800; color: #fff; cursor: pointer; transition: transform 0.2s; box-shadow: 0 0 var(--tokglow) var(--glow, #00D4FF); }
     #map.nolbl .tok:not(.ad) { color: transparent; }   /* zoomed out: dots only, no number */
+    .tok { position: relative; }
+    .tok .tok-name { display: none; position: absolute; top: 100%; left: 50%; transform: translate(-50%, 3px); white-space: nowrap; font-size: 11px; font-weight: 700; color: #00D4FF; background: rgba(10,15,30,.9); border: 1px solid #00D4FF; border-radius: 8px; padding: 2px 7px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: none; }
+    #map.names .tok .tok-name { display: block; }   /* zoomed in: business name under the token */
     .cltok { display:inline-flex; width:26px; height:26px; border-radius:50%; background:var(--gold); border:2px solid #fff; align-items:center; justify-content:center; font-size:10px; font-weight:800; color:#1a1200; vertical-align:middle; margin-right:4px; box-shadow:0 0 8px var(--gold); flex:0 0 auto; }
     .approach .tok { --tokpx: 38px; width: 38px; height: 38px; border-width: 3px; font-size: 12px; box-shadow: none; }
     .tok.cool { opacity: 0.35; filter: grayscale(0.7); }
@@ -378,7 +381,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v105';
+const BUILD = 'v106';
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
@@ -711,7 +714,7 @@ function initMap() {
   map = new mapboxgl.Map({ container: 'map', style: 'mapbox://styles/mapbox/navigation-night-v1', center: DEFAULT_CENTER, zoom: 12, attributionControl: true });
   geolocate = new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showUserHeading: true, showAccuracyCircle: false, fitBoundsOptions: { maxZoom: 15 } });
   map.addControl(geolocate, 'bottom-right');
-  const tokZoom = () => { const z = map.getZoom(); const px = Math.max(32, Math.min(38, 9 + (z - 9) * 3)); /* never below 32px so the points stay readable zoomed out */ const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.remove('nolbl'); };
+  const tokZoom = () => { const z = map.getZoom(); const px = Math.max(32, Math.min(38, 9 + (z - 9) * 3)); /* never below 32px so the points stay readable zoomed out */ const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.remove('nolbl'); el.classList.toggle('names', z >= 12.5); };
   map.on('zoom', tokZoom); tokZoom();
   map.on('load', () => { try { geolocate.trigger(); } catch (e) {}
     // show businesses and places on the map (the navigation style hides most of them); tap one to go there
@@ -762,6 +765,7 @@ function drawMarkers() {
       el.style.background = COLORS[n.token_type] || '#00D4FF';
       el.style.setProperty('--glow', COLORS[n.token_type] || '#00D4FF');
       el.textContent = isAd(n) ? '▶' : `${n.point_value}`;
+      const bn = n.campaigns?.business_name; if (bn) { const nm = document.createElement('span'); nm.className = 'tok-name'; nm.textContent = bn; el.appendChild(nm); }
       if (isAd(n)) el.classList.add('ad');
       el.addEventListener('click', ev => { ev.stopPropagation(); clearTimeout(tapTimer); openSheet('token', n); });
       markers[n.id] = new mapboxgl.Marker({ element: el }).setLngLat([n.lng, n.lat]).addTo(map);
