@@ -195,7 +195,6 @@
     #map { --tokpx: 30px; --tokglow: 10px; }
     .tok { width: var(--tokpx); height: var(--tokpx); border-radius: 50%; border: calc(var(--tokpx) * 0.09) solid #fff; display: flex; align-items: center; justify-content: center; font-size: calc(var(--tokpx) * 0.42); font-weight: 800; color: #fff; cursor: pointer; transition: transform 0.2s; box-shadow: 0 0 var(--tokglow) var(--glow, #00D4FF); }
     #map.nolbl .tok:not(.ad) { color: transparent; }   /* zoomed out: dots only, no number */
-    .tok { position: relative; }
     .tok .tok-name { display: none; position: absolute; top: 50%; left: 100%; transform: translate(5px, -50%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #00D4FF; background: rgba(10,15,30,.9); border: 1px solid #00D4FF; border-radius: 8px; padding: 2px 7px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: none; }
     #map.names .tok .tok-name { display: block; }   /* zoomed in: business name under the token */
     .tok .tok-name.pos-b { top: 100%; left: 50%; transform: translate(-50%, 3px); }
@@ -384,7 +383,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v108';
+const BUILD = 'v109';
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
