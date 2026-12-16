@@ -385,7 +385,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v112';
+const BUILD = 'v113';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
@@ -2204,8 +2204,8 @@ async function sheetRewards() {
       : `<div class="progress" style="margin:10px 0 4px;background:rgba(0,212,255,.15)"><div style="height:100%;border-radius:inherit;width:${pct}%;background:var(--accent)"></div></div><div class="fine" style="margin:0;color:#cfe9f3">${bonusProg ? Math.min(bonusProg.points, bonusProg.needed).toLocaleString() : 0} / ${bonusProg ? bonusProg.needed.toLocaleString() : '2,500'} to your next entry · every entry is a chance at a surprise gift card</div>`}
   </div>
   ${won.map(b => row(`🎁 ${esc(b.reward_name || ((b.brand || '') + ' gift card').trim())}`, `<span style="color:var(--gold)">${money(b.amount_cents)}</span>`, `sheetGiftCard('${b.id}')`)).join('')}` : ''}
-  ${clPoints > 0 ? `<div class="reward-box" style="border-color:var(--gold);background:linear-gradient(160deg,rgba(255,196,0,.14),rgba(255,196,0,.03));padding:16px;margin-top:18px"><div style="display:flex;align-items:center;justify-content:space-between"><b style="color:var(--gold);font-size:15px;white-space:nowrap"><span class="cltok">100</span>GIFT POINTS</b><b style="color:var(--gold);font-size:13px;white-space:nowrap">use anywhere</b></div>
-    <div style="font-size:40px;font-weight:900;line-height:1.15;margin-top:6px;color:var(--gold)">${clPoints} <span style="font-size:20px;color:var(--muted)">pts</span></div><div class="fine" style="margin:0">a gift from ChainLane · good at any business, once per business per day</div></div>` : ''}
+  ${!WORLD ? `<div class="reward-box" style="border-color:var(--gold);background:linear-gradient(160deg,rgba(255,196,0,.14),rgba(255,196,0,.03));padding:16px;margin-top:18px"><div style="display:flex;align-items:center;justify-content:space-between"><b style="color:var(--gold);font-size:15px;white-space:nowrap"><span class="cltok">100</span>GIFT POINTS</b><b style="color:var(--gold);font-size:13px;white-space:nowrap">use anywhere</b></div>
+    <div style="font-size:40px;font-weight:900;line-height:1.15;margin-top:6px;color:var(--gold)">${clPoints} <span style="font-size:20px;color:var(--muted)">pts</span></div><div class="fine" style="margin:0">${clPoints > 0 ? 'a gift from ChainLane · good at any business, once per business per day' : 'ChainLane gives these out now and then · good at any business'}</div></div>` : ''}
 `;
   if (pending.length) {
     html += `<h3 style="font-size:14px;margin:6px 0 8px">Show this at the counter</h3>` + pending.map(r => {
