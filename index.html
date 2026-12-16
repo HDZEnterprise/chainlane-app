@@ -196,6 +196,8 @@
     .tok { width: var(--tokpx); height: var(--tokpx); border-radius: 50%; border: calc(var(--tokpx) * 0.09) solid #fff; display: flex; align-items: center; justify-content: center; font-size: calc(var(--tokpx) * 0.42); font-weight: 800; color: #fff; cursor: pointer; transition: transform 0.2s; box-shadow: 0 0 var(--tokglow) var(--glow, #00D4FF); }
     #map.nolbl .tok:not(.ad) { color: transparent; }   /* zoomed out: dots only, no number */
     .tok .tok-name { display: none; position: absolute; top: 50%; left: 100%; transform: translate(5px, -50%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #00D4FF; background: rgba(10,15,30,.9); border: 1px solid #00D4FF; border-radius: 8px; padding: 2px 7px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: none; }
+    .tok.bonus { animation: bonusPulse 1.6s ease-in-out infinite; font-size: calc(var(--tokpx) * .55); }
+    @keyframes bonusPulse { 0%,100% { box-shadow: 0 0 10px #22C55E; } 50% { box-shadow: 0 0 26px 6px #22C55E; } }
     #map.names .tok .tok-name { display: block; }   /* zoomed in: business name under the token */
     .tok .tok-name.pos-b { top: 100%; left: 50%; transform: translate(-50%, 3px); }
     .tok .tok-name.pos-l { top: 50%; left: auto; right: 100%; transform: translate(-5px, -50%); }
@@ -383,7 +385,8 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v110';
+const BUILD = 'v112';
+let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
@@ -408,9 +411,11 @@ let voiceOn = localStorage.getItem('cl_voice') !== 'off';
 const fmtDist = m => m < 0.1*MI ? `${Math.round(m/FT/10)*10} ft` : `${(m/MI).toFixed(m < 10*MI ? 1 : 0)} mi`;
 const COOLDOWN_MS      = 12 * 60 * 60 * 1000;
 const DEFAULT_CENTER   = [-95.3698, 29.7604]; // Houston
-const COLORS = { MR: '#F97316', MMR: '#A855F7', SR: '#EAB308', GR: '#22C55E', AD: '#3B82F6' };
+const COLORS = { MR: '#F97316', MMR: '#A855F7', SR: '#EAB308', GR: 'var(--accent)', AD: '#3B82F6' };
 const TYPE_NAMES = { MR: 'Main Road', MMR: 'Mini Main Road', SR: 'Secret Road', GR: 'Grand Road', AD: 'Ad' };
 const isAd = n => n && n.token_type === 'AD';
+const isBonus = n => n && !!n.target_user_id;   // green Bonus token placed for one driver
+const money = c => '$' + (c / 100).toFixed(2).replace(/\.00$/, '');
 const PROMO_REASONS = { invalid_code: 'That code is not valid', expired: 'That code has expired', code_used_up: 'That code has reached its limit', already_used: 'You already used this code' };
 const REASONS = {
   not_subscribed: 'Subscribe to collect tokens',
@@ -745,10 +750,11 @@ function initMap() {
 
 async function loadNodes() {
   const { data, error } = await sb.from('token_nodes')
-    .select('id,token_type,point_value,latitude,longitude,remaining,is_active,campaign_id,campaigns(business_id,business_name,business_address,ad_title,ad_video_url,ad_link_url,ad_description,ad_paused,ad_no_credit)')
+    .select('id,token_type,point_value,latitude,longitude,remaining,is_active,campaign_id,target_user_id,campaigns(business_id,business_name,business_address,ad_title,ad_video_url,ad_link_url,ad_description,ad_paused,ad_no_credit)')
     .eq('is_active', true).eq('is_demo', WORLD).or('remaining.gt.0,token_type.eq.AD');
   if (error) { console.warn(error); toast('err', '⚠️', 'Tokens failed to load', error.message); return; }
-  nodes = (data || []).filter(n => !isAd(n) || (n.campaigns && !n.campaigns.ad_paused && !n.campaigns.ad_no_credit)).map(n => ({ ...n, lat: +n.latitude, lng: +n.longitude }));
+  nodes = (data || []).filter(n => !n.target_user_id || n.target_user_id === session?.user?.id).filter(n => !isAd(n) || (n.campaigns && !n.campaigns.ad_paused && !n.campaigns.ad_no_credit)).map(n => ({ ...n, lat: +n.latitude, lng: +n.longitude }));
+  { const b = nodes.find(isBonus); if (b && localStorage.getItem('cl_bonus_seen') !== b.id) { localStorage.setItem('cl_bonus_seen', b.id); vibrate([80, 40, 80]); toast('info', '🎁', 'You got a Bonus token!', 'A surprise gift card is waiting on your map - tap to see where', () => openSheet('token', b)); } }
   const bids = [...new Set(nodes.map(n => n.campaigns?.business_id).filter(Boolean))].filter(id => !bizInfo[id]);
   if (bids.length) sb.from('business_public').select('*').in('id', bids).then(({ data }) => { (data || []).forEach(b => bizInfo[b.id] = b); drawMarkers(); if ($('home-list')) renderHome(); });
   const allBids = [...new Set(nodes.map(n => n.campaigns?.business_id).filter(Boolean))];
@@ -783,8 +789,9 @@ function drawMarkers() {
       el.className = 'tok';
       el.style.background = COLORS[n.token_type] || '#00D4FF';
       el.style.setProperty('--glow', COLORS[n.token_type] || '#00D4FF');
-      el.textContent = isAd(n) ? '▶' : `${n.point_value}`;
-      const bn = n.campaigns?.business_name; if (bn) { const nm = document.createElement('span'); nm.className = 'tok-name'; nm.textContent = bn; el.appendChild(nm); }
+      el.textContent = isAd(n) ? '▶' : isBonus(n) ? '$' : `${n.point_value}`;
+      if (isBonus(n)) { el.classList.add('bonus'); const nm = document.createElement('span'); nm.className = 'tok-name'; nm.style.color = 'var(--accent)'; nm.style.borderColor = 'var(--accent)'; nm.textContent = 'Your Bonus token'; el.appendChild(nm); }
+      const bn = !isBonus(n) && n.campaigns?.business_name; if (bn) { const nm = document.createElement('span'); nm.className = 'tok-name'; nm.textContent = bn; el.appendChild(nm); }
       if (isAd(n)) el.classList.add('ad');
       el.addEventListener('click', ev => { ev.stopPropagation(); clearTimeout(tapTimer); openSheet('token', n); });
       markers[n.id] = new mapboxgl.Marker({ element: el }).setLngLat([n.lng, n.lat]).addTo(map);
@@ -898,7 +905,45 @@ function onCooldown(id) { return (localCooldown[id] || 0) > Date.now(); }
 function realCooldown(id) { return (localCooldown[id] || 0) > Date.now() + 5 * 60 * 1000; }  // a true 12 h cooldown, not a short retry pause
 function setCooldown(id, ms = COOLDOWN_MS) { localCooldown[id] = Date.now() + ms; localStorage.setItem('cl_cool', JSON.stringify(localCooldown)); }
 
+async function collectBonus(n, lat, lng) {
+  inFlight.add(n.id);
+  try {
+    const { data, error } = await sb.rpc('collect_bonus', { p_node_id: n.id, p_lat: lat, p_lng: lng });
+    if (error) { toast('err', '⚠️', 'Could not collect', error.message); setCooldown(n.id, 60_000); return; }
+    if (!data?.ok) { if (data?.reason === 'too_far') setCooldown(n.id, 8_000); else { nodes = nodes.filter(x => x.id !== n.id); drawMarkers(); } return; }
+    nodes = nodes.filter(x => x.id !== n.id); drawMarkers(); vibrate([80, 40, 80, 40, 200]);
+    walletCents = data.balance_cents || 0; loadWallet();
+    showBonusWon(data);
+  } finally { inFlight.delete(n.id); }
+}
+function sheetGiftCard(id) {
+  const b = bonusList.find(x => x.id === id); if (!b) return;
+  sheet(esc(b.reward_name || ((b.brand || '') + ' gift card').trim()), `${money(b.amount_cents)} · won ${new Date(b.collected_at).toLocaleDateString()}`, `
+    ${b.gift_code ? `<div style="font-size:26px;font-weight:900;letter-spacing:2px;word-break:break-all;text-align:center;background:rgba(0,212,255,.12);border:1px solid var(--accent);border-radius:12px;padding:14px">${esc(b.gift_code)}</div>${b.gift_pin ? `<p style="text-align:center;margin:8px 0 0">PIN <b>${esc(b.gift_pin)}</b></p>` : ''}
+      <div class="reward-box" style="margin-top:14px"><h3>How to use it</h3><p>Show this code at the register${/gas|shell|exxon|chevron|bp|mobil|valero|texaco|sunoco|citgo|7-eleven|buc-ee/i.test((b.brand || '') + (b.reward_name || '')) ? ' - at a gas station, go inside and tell the cashier your pump number' : ''}.</p><p class="fine" style="margin:6px 0 0">Anything left stays on the card for next time.</p></div>`
+      : `<div class="empty">Your gift card is being prepared - check back in a few minutes.</div>`}
+    <p class="fine" style="margin-top:10px;text-align:center">No cash value · cannot be transferred</p>
+    <button class="btn btn-ghost" style="margin-top:10px" onclick="openSheet('rewards')">← Back to Rewards</button>`);
+}
+function showBonusWon(d) {
+  sheet('', '', `<div style="text-align:center;padding:10px 0">
+    <div style="font-size:72px;line-height:1">🎁</div>
+    <h2 style="justify-content:center;color:var(--accent);font-size:30px;margin:8px 0">You won ${esc(d.reward_name || money(d.amount_cents))}!</h2>
+    <p style="color:var(--muted);margin:0 0 14px">${money(d.amount_cents)} ${esc(d.brand || '')} gift card - yours to use right now</p>
+    ${d.gift_code ? `<div class="reward-box" style="border-color:var(--accent);text-align:left"><h3 style="color:var(--accent)">Your code</h3><p>Show this at the register:</p><div style="font-size:26px;font-weight:900;letter-spacing:2px;margin:8px 0;word-break:break-all">${esc(d.gift_code)}</div>${d.gift_pin ? `<p>PIN: <b>${esc(d.gift_pin)}</b></p>` : ''}</div>`
+                  : `<div class="reward-box" style="border-color:var(--accent)"><p>Your gift card is being prepared - open Rewards in a few minutes to get the code.</p></div>`}
+    <p class="fine" style="margin-top:10px">No cash value · cannot be transferred. Anything left stays on the card.</p>
+    <button class="btn btn-primary" style="margin-top:12px" onclick="closeSheet();openSheet('rewards')">See my Rewards</button></div>`);
+}
+async function loadWallet() {
+  if (WORLD) return;
+  try {
+    const [{ data: b }, { data: list }, { data: prog }] = await Promise.all([sb.rpc('wallet_balance_cents'), sb.rpc('my_bonuses'), sb.rpc('my_bonus_progress')]);
+    walletCents = b || 0; bonusList = list || []; bonusProg = prog || null;
+  } catch (e) {}
+}
 async function tryCollect(n, lat, lng, accuracy) {
+  if (isBonus(n)) return collectBonus(n, lat, lng);
   if (!isSubscribed()) return;              // server would reject anyway; skip the round trip
   if (!isAd(n) && (!nodeOpen(n) || bizCool(n.campaigns?.business_id))) return;   // off-hours or seven-day rule: no round trip
   inFlight.add(n.id);
@@ -1686,15 +1731,15 @@ function checkApproach(lat, lng, heading) {
   let best = null, bestD = Infinity;
   nodes.forEach(n => { if (isAd(n) || realCooldown(n.id)) return; const d = distM(lat, lng, n.lat, n.lng); if (d < bestD) { bestD = d; best = n; } });
   if (nav || !best || bestD > APPROACH_M || bestD <= COLLECT_RADIUS_M) { if (approachNode) hideApproach(false); Object.values(markers).forEach(m => m.getElement().classList.remove('pulse')); return; }
-  const name = best.campaigns?.business_name || 'Token';
+  const name = isBonus(best) ? 'Your Bonus token' : (best.campaigns?.business_name || 'Token');
   markers[best.id]?.getElement().classList.add('pulse');
   if (!announced[best.id] || Date.now() - announced[best.id] > 10 * 60 * 1000) {
     announced[best.id] = Date.now();
     const side = sideOf(lat, lng, heading, best.lat, best.lng);
     $('p-main').textContent = `${name} — ${fmtDist(bestD)} ${side}`;
     const rw = rewardFor(best.campaigns?.business_id), off = (bizInfo[best.campaigns?.business_id] || {}).offer_title || rw.reward_name || '';
-    $('p-tok').textContent = best.point_value; $('p-tok').style.background = COLORS[best.token_type] || '#00D4FF';
-    $('p-sub').textContent = `+${best.point_value} pts` + (off ? ` · ${off}` : '');
+    $('p-tok').textContent = isBonus(best) ? '$' : best.point_value; $('p-tok').style.background = COLORS[best.token_type] || '#00D4FF';
+    $('p-sub').textContent = isBonus(best) ? 'Surprise reward - drive up to it' : `+${best.point_value} pts` + (off ? ` · ${off}` : '');
     $('p-addr').textContent = best.campaigns?.business_address || '';
     approachNode = best.id;
     $('approach').classList.add('on');
@@ -1799,6 +1844,12 @@ function playIntro(n, bz) {
 }
 function endIntro() { const w = $('vid-root'); if (w) { try { $('intro-v').pause(); } catch (e) {} w.remove(); } }
 function sheetToken(n) {
+  if (isBonus(n)) {
+    const d = lastPos ? Math.round(distM(lastPos.lat, lastPos.lng, n.lat, n.lng)) : null;
+    return sheet('🎁 Your Bonus token', 'Only you can see this one.', `<div class="reward-box" style="border-color:var(--accent)"><h3 style="color:var(--accent)">A surprise reward is waiting here</h3><p>Navigate to this spot and drive up to it - the moment you arrive, your gift card shows up under Rewards.${d != null ? ` You are ${d < 1000 ? d + ' m' : (d / 1609).toFixed(1) + ' mi'} away.` : ''}</p></div>
+      <button class="btn btn-primary" onclick="startNav('${n.id}')">🧭 Navigate there</button>
+      <button class="btn btn-ghost" style="margin-top:10px" onclick="closeSheet()">Later</button>`);
+  }
   const c = COLORS[n.token_type] || '#00D4FF';
   const d = lastPos ? Math.round(distM(lastPos.lat, lastPos.lng, n.lat, n.lng)) : null;
   const cool = realCooldown(n.id);
@@ -2128,7 +2179,8 @@ function feedTime(v) { /* feed plays are free for the advertiser; a Details / Na
 function feedClick(nodeId, isAd) { if (!isAd) return; Promise.resolve(sb.rpc('record_ad_view', { p_node_id: nodeId, p_source: 'feed_click' })).catch(() => {}); }
 
 async function sheetRewards() {
-  sheet('Rewards', 'Points are kept per business and never expire. Redeem at a business to turn your points there into a reward.', '<div class="empty">Loading…</div>');
+  sheet('Rewards', 'Your points, your rewards and the Bonus draw.', '<div class="empty">Loading…</div>');
+  await loadWallet();
   const [{ data: bals }, { data: rewards }, { data: reds }] = await Promise.all([
     sb.from('business_balances').select('*').eq('user_id', session.user.id).eq('is_demo', WORLD).order('earned', { ascending: false }),
     sb.from('rewards').select('id,business_id,reward_name,reward_cost_points,description').eq('is_active', true),
@@ -2140,9 +2192,21 @@ async function sheetRewards() {
   const pending = (reds || []).filter(r => r.status === 'pending');
   const used = (reds || []).filter(r => r.status !== 'pending');
   const total = (bals || []).reduce((s, b) => s + b.balance, 0);
-  let html = `<div class="stat-grid"><div class="stat"><b>${total}</b><span>business points</span></div><div class="stat"><b style="color:var(--gold)">${clPoints}</b><span>ChainLane points</span></div></div>
-    ${clPoints > 0 ? `<div class="reward-box" style="border-color:var(--gold)"><h3 style="color:var(--gold)"><span class="cltok">100</span>${clPoints} ChainLane points - a gift from ChainLane</h3><p>Use them at <b>any</b> ChainLane business: scan the ChainLane sticker at the counter and tap "Use ChainLane points". Once per business per day.</p></div>` : ''}
-    <div class="reward-box" style="border-color:var(--accent)"><h3>At the counter: scan the ChainLane sticker</h3><p>When you have enough points, use your phone camera on the sticker at the register. Your screen turns green - show it to the staff. No app scanning needed.</p></div>`;
+  const won = bonusList.filter(b => b.status === 'collected'), waiting = bonusList.filter(b => b.status === 'placed');
+  const pct = bonusProg ? Math.min(100, Math.round(100 * bonusProg.points / bonusProg.needed)) : 0;
+  const row = (left, right, onclick) => `<div ${onclick ? `onclick="${onclick}" style="cursor:pointer"` : ''} class="reward-box" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;margin-bottom:8px"><span style="font-weight:700">${left}</span><span style="color:var(--muted);font-weight:700">${right}${onclick ? ' <span style="color:var(--accent)">›</span>' : ''}</span></div>`;
+  const tp = (profile.total_points || 0);
+  let html = `${!WORLD ? `
+  <div class="reward-box" style="border-color:var(--accent);background:linear-gradient(160deg,rgba(0,212,255,.18),rgba(0,212,255,.04));padding:16px">
+    <div style="display:flex;align-items:center;justify-content:space-between"><b style="color:var(--accent);font-size:15px">🎁 BONUS DRAW</b><b style="color:var(--gold);font-size:15px">${bonusProg ? bonusProg.entries || 0 : 0} ${(bonusProg?.entries || 0) === 1 ? 'entry' : 'entries'}</b></div>
+    <div style="font-size:40px;font-weight:900;line-height:1.15;margin-top:6px">${tp.toLocaleString()} <span style="font-size:20px;color:var(--muted)">pts</span></div><div class="fine" style="margin:0">collected so far</div>
+    ${waiting.length ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(0,212,255,.15);color:#fff;font-weight:700">🟢 A Bonus token is on your map - go get it!</div>`
+      : `<div class="progress" style="margin:10px 0 4px;background:rgba(0,212,255,.15)"><div style="height:100%;border-radius:inherit;width:${pct}%;background:var(--accent)"></div></div><div class="fine" style="margin:0;color:#cfe9f3">${bonusProg ? Math.min(bonusProg.points, bonusProg.needed).toLocaleString() : 0} / ${bonusProg ? bonusProg.needed.toLocaleString() : '2,500'} to your next entry · every entry is a chance at a surprise gift card</div>`}
+  </div>
+  ${won.map(b => row(`🎁 ${esc(b.reward_name || ((b.brand || '') + ' gift card').trim())}`, `<span style="color:var(--gold)">${money(b.amount_cents)}</span>`, `sheetGiftCard('${b.id}')`)).join('')}` : ''}
+  ${clPoints > 0 ? `<div class="reward-box" style="border-color:var(--gold);background:linear-gradient(160deg,rgba(255,196,0,.14),rgba(255,196,0,.03));padding:16px;margin-top:18px"><div style="display:flex;align-items:center;justify-content:space-between"><b style="color:var(--gold);font-size:15px;white-space:nowrap"><span class="cltok">100</span>GIFT POINTS</b><b style="color:var(--gold);font-size:13px;white-space:nowrap">use anywhere</b></div>
+    <div style="font-size:40px;font-weight:900;line-height:1.15;margin-top:6px;color:var(--gold)">${clPoints} <span style="font-size:20px;color:var(--muted)">pts</span></div><div class="fine" style="margin:0">a gift from ChainLane · good at any business, once per business per day</div></div>` : ''}
+`;
   if (pending.length) {
     html += `<h3 style="font-size:14px;margin:6px 0 8px">Show this at the counter</h3>` + pending.map(r => {
       const rw = (rewards || []).find(x => x.id === r.reward_id) || defaultReward;
@@ -2151,7 +2215,7 @@ async function sheetRewards() {
         <p class="fine" style="margin:0 0 8px">The business scans this once — that is when the reward is claimed and the points are used.</p>
         <button class="btn btn-ghost" onclick="cancelQR('${r.id}')">Cancel this QR (get ${r.points_deducted} pts back)</button></div>`; }).join('');
   }
-  html += `<h3 style="font-size:14px;margin:14px 0 8px">Your points by business</h3>`;
+  html += `<h3 style="font-size:14px;margin:14px 0 8px;color:var(--accent)">⭐ YOUR POINTS AT EACH BUSINESS</h3>`;
   if (!(bals || []).length) html += '<div class="empty">No points yet. Subscribe and drive past a token to start earning.</div>';
   (bals || []).forEach(b => {
     const rw = rewardFor(b.business_id), can = b.balance >= rw.reward_cost_points, pct = Math.min(100, Math.round(b.balance / rw.reward_cost_points * 100));
@@ -2162,6 +2226,7 @@ async function sheetRewards() {
       <button class="btn btn-primary" ${can ? '' : 'disabled'} onclick="claimReward('${b.business_id}', '${esc(b.business_name)}', ${rw.reward_cost_points})">${can ? 'Get reward QR' : `${rw.reward_cost_points - b.balance} more pts needed`}</button></div>`;
   });
   if (used.length) html += `<h3 style="font-size:14px;margin:14px 0 6px">Used</h3>` + used.map(r => `<div class="row"><div>${esc(nameFor(r.business_id))}<div class="r-sub">${r.points_deducted} pts · ${fmtDate(r.redeemed_at || r.created_at)}</div></div><span class="badge" style="background:rgba(34,197,94,0.15);color:var(--success)">Used</span></div>`).join('');
+  html += `<div class="reward-box" style="border-color:var(--accent);margin-top:14px"><h3>How to redeem at the counter</h3><p>When you have enough points at a business, use your phone camera on the ChainLane sticker at the register. Your screen turns green - show it to the staff.</p></div>`;
   $('sheet-body').innerHTML = html;
 }
 
