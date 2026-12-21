@@ -276,6 +276,7 @@
   </style>
 </head>
 <body>
+<div id="splash" style="position:fixed;inset:0;z-index:9999;background:#0b1020;display:flex;align-items:center;justify-content:center;transition:opacity .35s"><img src="/img/logo-full-dark.png" alt="ChainLane" style="width:220px;max-width:60%;height:auto"></div>
 
 <!-- ================= AUTH ================= -->
 <div id="auth" class="hidden">
@@ -385,7 +386,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v117';
+const BUILD = 'v120';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
@@ -501,6 +502,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 let GATE = 'open';
 async function loadGate() { try { const { data } = await sb.from('app_settings').select('value').eq('key', 'driver_gate').maybeSingle(); GATE = (data && String(data.value).replace(/"/g, '')) || 'open'; } catch (e) {} return GATE; }
 function showAuth() {
+  hideSplash();
   $('auth').classList.remove('hidden'); $('app').classList.add('hidden'); stopTracking();
   if (/[?&]install\b/.test(location.search)) setTimeout(maybeShowInstall, 800);
   const fromWaitlist = /[?&](signup|join|waitlist)\b/.test(location.search);
@@ -620,6 +622,8 @@ function howRender(manual) {
     ${last && !manual ? `<button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="howClose(true)">Got it, don't show this again</button>` : `<button class="btn btn-ghost" style="width:100%;margin-top:8px;color:var(--muted)" onclick="howClose(false)">Skip</button>`}</div>`;
 }
 function howClose(forever) { if (forever) localStorage.setItem('cl_howto', 'off'); const m = $('howto'); if (m) m.style.display = 'none'; }
+function hideSplash() { const sp = $('splash'); if (!sp) return; sp.style.opacity = '0'; setTimeout(() => sp.remove(), 400); }
+setTimeout(hideSplash, 6000);   // never stuck behind the logo
 async function enterApp() {
   $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
   await loadProfile();
@@ -628,7 +632,7 @@ async function enterApp() {
   try {
     const gate = await loadGate();
     const letIn = WORLD || (profile && (profile.role === 'admin' || profile.can_demo || profile.demo_only)) || isSubscribed();
-    if (gate === 'waitlist' && !letIn) { showWelcome(profile?.full_name || '', true); return; }
+    if (gate === 'waitlist' && !letIn) { showWelcome(profile?.full_name || '', true); hideSplash(); return; }
   } catch (e) {}
   setTimeout(maybeShowInstall, 2500);
   if (localStorage.getItem('cl_howto') !== 'off') setTimeout(() => howToPlay(false), 600);
@@ -711,7 +715,7 @@ function renderPoints() {
     $('prog').style.width = '0%';
     $('to-next').textContent = clPoints > 0 ? `${clPoints} ChainLane pts to use anywhere${nBiz ? ` + ${totalAvail} at ${nBiz} business${nBiz === 1 ? '' : 'es'}` : ''} — tap to see rewards` : (nBiz ? `across ${nBiz} business${nBiz === 1 ? '' : 'es'} — tap to see rewards` : 'drive past a token to start earning');
   }
-  $('sub-banner').classList.toggle('hidden', isSubscribed());
+  $('sub-banner').classList.toggle('hidden', !(WAITLIST && profile && !isSubscribed()));   // the $10/mo subscribe banner is off until we start charging; only the waitlist note can show
 }
 $('pts').style.cursor = 'pointer'; $('pts').onclick = () => openSheet('rewards');
 $('to-next').style.cursor = 'pointer'; $('to-next').onclick = () => openSheet('rewards');
@@ -724,7 +728,7 @@ function initMap() {
   const tokZoom = () => { const z = map.getZoom(); const px = Math.max(32, Math.min(38, 9 + (z - 9) * 3)); /* never below 32px so the points stay readable zoomed out */ const el = $('map'); el.style.setProperty('--tokpx', px.toFixed(1) + 'px'); el.style.setProperty('--tokglow', (px / 3).toFixed(1) + 'px'); el.classList.remove('nolbl'); el.classList.toggle('names', z >= 11); };
   map.on('zoom', tokZoom); tokZoom();
   map.on('moveend', placeNames); map.on('zoomend', placeNames);
-  map.on('load', () => { try { geolocate.trigger(); } catch (e) {}
+  map.on('load', () => { setTimeout(hideSplash, 300); try { geolocate.trigger(); } catch (e) {}
     // show businesses and places on the map (the navigation style hides most of them); tap one to go there
     try { map.getStyle().layers.filter(l => /poi-label|poi_label/.test(l.id)).forEach(l => {
       map.setLayoutProperty(l.id, 'visibility', 'visible'); map.setFilter(l.id, null);
@@ -1648,6 +1652,7 @@ function setPassenger() {
 /* ---------------- Terms of use gate ---------------- */
 /* waitlist welcome page (shown once, right after sign-up) */
 function showWelcome(name, returning) {
+  hideSplash();
   $('auth').classList.add('hidden'); $('app').classList.add('hidden');
   const old = $('welcome-root'); if (old) old.remove();
   const el = document.createElement('div'); el.id = 'welcome-root'; el.className = 'tos-bg';
