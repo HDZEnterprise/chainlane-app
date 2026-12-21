@@ -386,7 +386,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v123';
+const BUILD = 'v125';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
@@ -1885,46 +1885,52 @@ function sheetToken(n) {
   else if (bz.intro_image_url && !introSeen[n.campaigns?.business_id]) playIntroImage(n, bz);
   const tel = (bz.business_phone || '').replace(/[^0-9+]/g, '');
   const site = bz.business_website ? (bz.business_website.startsWith('http') ? bz.business_website : 'https://' + bz.business_website) : '';
-  sheet(n.campaigns?.business_name || 'Token', n.campaigns?.business_address || '', `
-    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+  const bid = n.campaigns?.business_id;
+  const have = bb ? bb.balance : 0, need = rwb.reward_cost_points || 100, ready = have >= need, left = Math.max(0, Math.ceil((need - have) / Math.max(1, n.point_value || 1)));
+  const rgb = c === '#F97316' ? '249,115,22' : c === '#A855F7' ? '168,85,247' : c === '#EAB308' ? '234,179,8' : '0,212,255';
+  const pill = 'display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:800;color:var(--gold);border:1px solid rgba(234,179,8,.5);border-radius:12px;padding:8px 12px;white-space:nowrap;cursor:pointer;background:none';
+  const viewBtn = bz.intro_video_url ? `<button style="${pill}" onclick="introSeen['${bid}']=false;playIntro(nodes.find(x=>x.id==='${n.id}'),bizInfo['${bid}'])">▶ Watch video</button>`
+                : bz.intro_image_url ? `<button style="${pill}" onclick="introSeen['${bid}']=false;playIntroImage(nodes.find(x=>x.id==='${n.id}'),bizInfo['${bid}'])">View reward ›</button>` : '';
+  sheet(n.campaigns?.business_name || 'Token', '', `
+    <div style="display:flex;gap:12px;align-items:center;margin:4px 0 12px">
       ${bz.logo_url ? `<img src="${esc(bz.logo_url)}" alt="" style="width:64px;height:64px;border-radius:14px;object-fit:cover;background:var(--surface2);flex-shrink:0">` : ''}
-      <div style="flex:1;min-width:0">${bz.offer_image_url ? `<img src="${esc(bz.offer_image_url)}" alt="" style="width:100%;height:96px;border-radius:14px;object-fit:cover;background:var(--surface2);display:block">` : offerBanner(bz, n.campaigns?.business_name, bz.tagline || catLabel(bz) || '', 96)}</div>
+      <div style="flex:1;min-width:0">${bz.offer_image_url ? `<img src="${esc(bz.offer_image_url)}" alt="" style="width:100%;height:96px;border-radius:14px;object-fit:cover;background:var(--surface2);display:block;border:2px solid ${c};box-sizing:border-box">`
+        : `<div style="width:100%;height:96px;border-radius:14px;background:linear-gradient(135deg,${c},rgba(${rgb},.45));border:2px solid ${c};display:flex;flex-direction:column;justify-content:flex-end;padding:12px;color:#fff;box-sizing:border-box"><div style="font-size:10px;letter-spacing:1px;opacity:.85;font-weight:700">${esc((n.campaigns?.business_name || '').toUpperCase())}</div><div style="font-size:16px;font-weight:800">${esc(bz.tagline || catLabel(bz) || '')}</div></div>`}</div>
     </div>
-    ${bz.intro_video_url ? `<button class="btn btn-ghost" style="margin:0 0 12px" onclick="introSeen['${n.campaigns?.business_id}']=false;playIntro(nodes.find(x=>x.id==='${n.id}'),bizInfo['${n.campaigns?.business_id}'])">▶ Watch ${esc(n.campaigns?.business_name || 'the')} video</button>`
-      : bz.intro_image_url ? `<button class="btn btn-ghost" style="margin:0 0 12px" onclick="introSeen['${n.campaigns?.business_id}']=false;playIntroImage(nodes.find(x=>x.id==='${n.id}'),bizInfo['${n.campaigns?.business_id}'])">🎁 View Reward</button>` : ''}
-    ${bz.offer_title && bz.offer_title.trim().toLowerCase() !== (rwb.reward_name || '').trim().toLowerCase() ? `<p style="margin:0 0 12px;font-weight:700;color:var(--gold)">🎁 ${esc(bz.offer_title)}</p>` : ''}
-    ${bz.description ? `<p style="font-size:14px;line-height:1.5;color:var(--text);margin:0 0 12px">${esc(bz.description)}</p>` : ''}
-    ${bz.hours ? `<div class="row"><span style="color:var(--muted)">Hours</span><span>${esc(bz.hours)}</span></div>` : ''}
-    ${bz.token_hours ? `<div class="row"><span style="color:var(--muted)">Token on</span><span>${esc(hoursText(bz.token_hours))}</span></div>` : ''}
-    ${tel ? `<div class="row"><span style="color:var(--muted)">Phone</span><a href="tel:${tel}" style="color:var(--accent);text-decoration:none">${esc(bz.business_phone)}</a></div>` : ''}
-    ${site ? `<div class="row"><span style="color:var(--muted)">Website</span><a href="${esc(site)}" target="_blank" style="color:var(--accent);text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></div>` : ''}
-    ${socialRow(bz, n)}
-    ${postsStrip(n.campaigns?.business_id)}
-    ${(() => { const have = bb ? bb.balance : 0, need = rwb.reward_cost_points || 100, ready = have >= need, col = c, left = Math.max(0, Math.ceil((need - have) / Math.max(1, n.point_value || 1)));
-      const rgb = col === '#22C55E' ? '34,197,94' : col === '#F97316' ? '249,115,22' : col === '#A855F7' ? '168,85,247' : col === '#EAB308' ? '234,179,8' : '0,212,255';
-      return `<div class="reward-box" style="border-color:${col};background:linear-gradient(135deg,rgba(${rgb},.16),rgba(${rgb},.03));padding:14px 16px;margin:10px 0">
-        <div style="display:flex;align-items:center;gap:14px">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><rect x="3" y="8" width="18" height="4" rx="1" fill="rgba(${rgb},.15)"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8c-2-3-6-3-6-1s4 1 6 1zm0 0c2-3 6-3 6-1s-4 1-6 1z"/></svg>
-          <div style="flex:1;min-width:0"><div style="font-size:17px;font-weight:800;line-height:1.25">${esc(rwb.reward_name)}</div><div class="fine" style="margin:3px 0 0;${ready ? `color:${col};font-weight:700` : ''}">${ready ? 'Ready! Scan the sticker at the counter' : 'Your reward here'}</div></div>
-          <div style="text-align:right;white-space:nowrap"><div style="font-size:22px;font-weight:900;color:${col}">${have} <span style="font-size:13px;color:var(--muted);font-weight:700">/ ${need}</span></div><div class="fine" style="margin:0">pts</div></div>
-        </div>
-        <div class="progress" style="margin-top:10px"><div style="height:100%;border-radius:inherit;width:${Math.min(100, Math.round(have / need * 100))}%;background:${col}"></div></div>
-        ${ready ? '' : `<div class="fine" style="margin:6px 0 0">${left} drive-through${left === 1 ? '' : 's'} to go</div>`}</div>`; })()}
-    <div class="stat-grid">
-      <div class="stat"><b style="color:${c}">+${n.point_value}</b><span>points</span></div>
-      <div class="stat"><b style="color:${c}">${esc(n.token_type)}</b><span>${esc(TYPE_NAMES[n.token_type] || '')}</span></div>
+    <div class="reward-box" style="border-color:${c};background:linear-gradient(135deg,rgba(${rgb},.16),rgba(${rgb},.03));padding:18px;margin:0 0 10px">
+      <div style="display:flex;align-items:center;gap:14px">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><rect x="3" y="8" width="18" height="4" rx="1" fill="rgba(${rgb},.15)"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8c-2-3-6-3-6-1s4 1 6 1zm0 0c2-3 6-3 6-1s-4 1-6 1z"/></svg>
+        <div style="flex:1;min-width:0">${viewBtn || `<div style="font-size:19px;font-weight:800;line-height:1.2">${esc(rwb.reward_name)}</div>`}</div>
+        <div style="white-space:nowrap;font-size:28px;font-weight:900;color:${c}">${have} <span style="font-size:14px;color:var(--muted);font-weight:700">/ ${need} pts</span></div>
+      </div>
+      <div class="progress" style="margin-top:12px;height:10px"><div style="height:100%;border-radius:inherit;width:${Math.min(100, Math.round(have / need * 100))}%;background:${c}"></div></div>
+      <div style="font-size:13px;font-weight:700;margin-top:8px;color:var(--gold);text-align:center">${ready ? "It's yours! Scan the sticker at the counter" : `${left} more token${left === 1 ? '' : 's'} and it's yours`}</div>
     </div>
-    ${status ? `<div class="reward-box"><p style="margin:0;color:var(--text)">${status}</p></div>`
-      : `<div class="reward-box" style="border-color:var(--accent);background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(0,212,255,.03));display:flex;align-items:center;gap:14px;padding:14px 16px">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><path d="M5 16.5V11l2.2-4.4A2 2 0 0 1 9 5.5h6a2 2 0 0 1 1.8 1.1L19 11v5.5"/><path d="M3.5 11h17"/><rect x="3.5" y="11" width="17" height="6" rx="2" fill="rgba(0,212,255,.15)"/><circle cx="7.5" cy="17.5" r="1.8" fill="#0b1020"/><circle cx="16.5" cy="17.5" r="1.8" fill="#0b1020"/><path d="M6.5 14h2M15.5 14h2"/></svg>
-          <div><div style="font-size:17px;font-weight:800;line-height:1.25">Drive through to collect</div><div class="fine" style="margin:3px 0 0">Automatic - nothing to tap. Drive safe.</div></div>
-          <div style="margin-left:auto;text-align:right;color:var(--accent);font-weight:800;white-space:nowrap">${fmtDist(d)}<div class="fine" style="margin:0;color:var(--muted)">away</div></div></div>`}
-    ${!isSubscribed() && !WAITLIST ? `<button class="btn btn-primary" onclick="openStripe()">Subscribe — $10/mo</button>` : ''}
-    ${bz.cl_buys_first ? '<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(0,212,255,.12);color:var(--accent);font-weight:700">🔥 ChainLane is buying the first reward here - be the first to redeem</div>' : ''}
-    <button class="btn btn-primary" style="margin-top:10px" onclick="startNav('${n.id}')">🧭 Navigate here</button>
-    <button class="btn btn-ghost" style="margin-top:10px" onclick="askDetour('${n.id}')">↪ Grab it on my way to…</button>
-    <button class="btn btn-ghost" style="margin-top:10px" onclick="shareBiz('${n.campaigns?.business_id}')">📤 Share</button>
-    <button class="btn btn-ghost" style="margin-top:10px" onclick="map.flyTo({center:[${n.lng},${n.lat}],zoom:16});closeSheet()">Show on map</button>
+    ${status ? `<div class="reward-box" style="margin:0 0 12px"><p style="margin:0;color:var(--text)">${status}</p></div>`
+      : `<div class="reward-box" style="border-color:var(--accent);background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(0,212,255,.03));display:flex;align-items:center;gap:10px;padding:9px 12px;margin:0 0 12px">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><path d="M5 16.5V11l2.2-4.4A2 2 0 0 1 9 5.5h6a2 2 0 0 1 1.8 1.1L19 11v5.5"/><path d="M3.5 11h17"/><rect x="3.5" y="11" width="17" height="6" rx="2" fill="rgba(0,212,255,.15)"/><circle cx="7.5" cy="17.5" r="1.8" fill="#0b1020"/><circle cx="16.5" cy="17.5" r="1.8" fill="#0b1020"/><path d="M6.5 14h2M15.5 14h2"/></svg>
+          <div style="flex:1;text-align:center"><div style="font-size:15px;font-weight:800">Drive through to collect</div><div class="fine" style="margin:1px 0 0;font-size:12px">Automatic - nothing to tap. Drive safe.</div></div><div style="width:26px"></div></div>`}
+    ${!isSubscribed() && !WAITLIST ? `<button class="btn btn-primary" style="margin:0 0 10px" onclick="openStripe()">Subscribe — $10/mo</button>` : ''}
+    ${bz.cl_buys_first ? '<div style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(0,212,255,.12);color:var(--accent);font-weight:700">🔥 ChainLane is buying the first reward here - be the first to redeem</div>' : ''}
+    <button class="btn btn-primary" style="margin:0;font-size:22px;padding:20px 12px;line-height:1.2" onclick="startNav('${n.id}')">🧭 Navigate here${d != null ? `<div style="font-size:13px;font-weight:700;opacity:.75;margin-top:2px">${fmtDist(d)} away</div>` : ''}</button>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn btn-ghost" style="margin:0;flex:1;font-size:13px;padding:10px 6px" onclick="askDetour('${n.id}')">↪ On my way to…</button>
+      <button class="btn btn-ghost" style="margin:0;flex:1;font-size:13px;padding:10px 6px" onclick="shareBiz('${bid}')">📤 Share</button>
+      <button class="btn btn-ghost" style="margin:0;flex:1;font-size:13px;padding:10px 6px" onclick="map.flyTo({center:[${n.lng},${n.lat}],zoom:16});closeSheet()">🗺 Show on map</button>
+    </div>
+    <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:6px;font-size:13px">
+      <div class="row" style="font-size:13px"><span style="color:var(--muted)">Reward</span><span style="text-align:right;font-weight:700">${esc(rwb.reward_name)}</span></div>
+      ${bz.offer_title && bz.offer_title.trim().toLowerCase() !== (rwb.reward_name || '').trim().toLowerCase() ? `<p style="margin:6px 0 8px;font-weight:700;color:var(--gold)">🎁 ${esc(bz.offer_title)}</p>` : ''}
+      ${bz.description ? `<p style="font-size:13px;line-height:1.5;color:var(--text);margin:6px 0 8px">${esc(bz.description)}</p>` : ''}
+      ${n.campaigns?.business_address ? `<div class="row" style="font-size:13px"><span style="color:var(--muted)">Address</span><span style="text-align:right">${esc(n.campaigns.business_address)}</span></div>` : ''}
+      ${tel ? `<div class="row" style="font-size:13px"><span style="color:var(--muted)">Phone</span><a href="tel:${tel}" style="color:var(--accent);text-decoration:none">${esc(bz.business_phone)}</a></div>` : ''}
+      ${bz.hours ? `<div class="row" style="font-size:13px"><span style="color:var(--muted)">Hours</span><span>${esc(bz.hours)}</span></div>` : ''}
+      ${bz.token_hours ? `<div class="row" style="font-size:13px"><span style="color:var(--muted)">Token on</span><span>${esc(hoursText(bz.token_hours))}</span></div>` : ''}
+      ${site ? `<div class="row" style="font-size:13px"><span style="color:var(--muted)">Website</span><a href="${esc(site)}" target="_blank" style="color:var(--accent);text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></div>` : ''}
+      <div class="row" style="font-size:13px"><span style="color:var(--muted)">Token</span><span style="color:${c};font-weight:700">${esc(n.token_type)} · ${esc(TYPE_NAMES[n.token_type] || '')} · ${n.point_value} pts</span></div>
+      ${socialRow(bz, n)}
+      ${postsStrip(bid)}
+    </div>
     <p class="fine">Keep ChainLane open and the screen on — the token is collected automatically as you pass it. <a href="https://www.google.com/maps/dir/?api=1&destination=${n.lat},${n.lng}&travelmode=driving" target="_blank">Open in Google Maps</a> instead if you prefer, but collection pauses while this page is in the background.</p>`);
 }
 
