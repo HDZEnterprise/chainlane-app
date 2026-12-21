@@ -386,7 +386,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v121';
+const BUILD = 'v122';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
@@ -1877,7 +1877,7 @@ function sheetToken(n) {
                : !isSubscribed() ? (WAITLIST ? '⏳ Collecting turns on when you come off the waitlist' : '🔒 Subscribe to collect this token')
                : d == null ? '📍 Waiting for your location…'
                : d <= COLLECT_RADIUS_M ? '✅ You are here — collecting…'
-               : `🚗 Drive within ${fmtDist(COLLECT_RADIUS_M)} to collect automatically — you are ${fmtDist(d)} away`;
+               : null;   // normal case: the drive-through card below
   const bb = balances.find(x => x.business_id === n.campaigns?.business_id), rwb = rewardFor(n.campaigns?.business_id);
   const bz = bizInfo[n.campaigns?.business_id] || {};
   if (!bizInfo[n.campaigns?.business_id] && n.campaigns?.business_id) loadBizInfo(n.campaigns.business_id).then(() => { if ($('sheet-body')) sheetToken(n); });
@@ -1905,7 +1905,11 @@ function sheetToken(n) {
       <div class="stat"><b style="color:${c}">+${n.point_value}</b><span>points</span></div>
       <div class="stat"><b style="color:${c}">${esc(n.token_type)}</b><span>${esc(TYPE_NAMES[n.token_type] || '')}</span></div>
     </div>
-    <div class="reward-box"><p style="margin:0;color:var(--text)">${status}</p></div>
+    ${status ? `<div class="reward-box"><p style="margin:0;color:var(--text)">${status}</p></div>`
+      : `<div class="reward-box" style="border-color:var(--accent);background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(0,212,255,.03));display:flex;align-items:center;gap:14px;padding:14px 16px">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><path d="M5 16.5V11l2.2-4.4A2 2 0 0 1 9 5.5h6a2 2 0 0 1 1.8 1.1L19 11v5.5"/><path d="M3.5 11h17"/><rect x="3.5" y="11" width="17" height="6" rx="2" fill="rgba(0,212,255,.15)"/><circle cx="7.5" cy="17.5" r="1.8" fill="#0b1020"/><circle cx="16.5" cy="17.5" r="1.8" fill="#0b1020"/><path d="M6.5 14h2M15.5 14h2"/></svg>
+          <div><div style="font-size:17px;font-weight:800;line-height:1.25">Drive through to collect</div><div class="fine" style="margin:3px 0 0">Automatic - nothing to tap. Drive safe.</div></div>
+          <div style="margin-left:auto;text-align:right;color:var(--accent);font-weight:800;white-space:nowrap">${fmtDist(d)}<div class="fine" style="margin:0;color:var(--muted)">away</div></div></div>`}
     ${!isSubscribed() && !WAITLIST ? `<button class="btn btn-primary" onclick="openStripe()">Subscribe — $10/mo</button>` : ''}
     ${bz.cl_buys_first ? '<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(0,212,255,.12);color:var(--accent);font-weight:700">🔥 ChainLane is buying the first reward here - be the first to redeem</div>' : ''}
     <button class="btn btn-primary" style="margin-top:10px" onclick="startNav('${n.id}')">🧭 Navigate here</button>
