@@ -386,7 +386,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v125';
+const BUILD = 'v127';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
@@ -1906,19 +1906,22 @@ function sheetToken(n) {
       <div class="progress" style="margin-top:12px;height:10px"><div style="height:100%;border-radius:inherit;width:${Math.min(100, Math.round(have / need * 100))}%;background:${c}"></div></div>
       <div style="font-size:13px;font-weight:700;margin-top:8px;color:var(--gold);text-align:center">${ready ? "It's yours! Scan the sticker at the counter" : `${left} more token${left === 1 ? '' : 's'} and it's yours`}</div>
     </div>
-    ${status ? `<div class="reward-box" style="margin:0 0 12px"><p style="margin:0;color:var(--text)">${status}</p></div>`
-      : `<div class="reward-box" style="border-color:var(--accent);background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(0,212,255,.03));display:flex;align-items:center;gap:10px;padding:9px 12px;margin:0 0 12px">
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><path d="M5 16.5V11l2.2-4.4A2 2 0 0 1 9 5.5h6a2 2 0 0 1 1.8 1.1L19 11v5.5"/><path d="M3.5 11h17"/><rect x="3.5" y="11" width="17" height="6" rx="2" fill="rgba(0,212,255,.15)"/><circle cx="7.5" cy="17.5" r="1.8" fill="#0b1020"/><circle cx="16.5" cy="17.5" r="1.8" fill="#0b1020"/><path d="M6.5 14h2M15.5 14h2"/></svg>
-          <div style="flex:1;text-align:center"><div style="font-size:15px;font-weight:800">Drive through to collect</div><div class="fine" style="margin:1px 0 0;font-size:12px">Automatic - nothing to tap. Drive safe.</div></div><div style="width:26px"></div></div>`}
+    ${status ? `<div class="reward-box" style="margin:0 0 12px"><p style="margin:0;color:var(--text)">${status}</p></div>` : ''}
     ${!isSubscribed() && !WAITLIST ? `<button class="btn btn-primary" style="margin:0 0 10px" onclick="openStripe()">Subscribe — $10/mo</button>` : ''}
     ${bz.cl_buys_first ? '<div style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(0,212,255,.12);color:var(--accent);font-weight:700">🔥 ChainLane is buying the first reward here - be the first to redeem</div>' : ''}
-    <button class="btn btn-primary" style="margin:0;font-size:22px;padding:20px 12px;line-height:1.2" onclick="startNav('${n.id}')">🧭 Navigate here${d != null ? `<div style="font-size:13px;font-weight:700;opacity:.75;margin-top:2px">${fmtDist(d)} away</div>` : ''}</button>
-    <div style="display:flex;gap:8px;margin-top:8px">
-      <button class="btn btn-ghost" style="margin:0;flex:1;font-size:13px;padding:10px 6px" onclick="askDetour('${n.id}')">↪ On my way to…</button>
-      <button class="btn btn-ghost" style="margin:0;flex:1;font-size:13px;padding:10px 6px" onclick="shareBiz('${bid}')">📤 Share</button>
-      <button class="btn btn-ghost" style="margin:0;flex:1;font-size:13px;padding:10px 6px" onclick="map.flyTo({center:[${n.lng},${n.lat}],zoom:16});closeSheet()">🗺 Show on map</button>
+    <div style="border:1.5px solid var(--accent);border-radius:16px;overflow:hidden;background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(0,212,255,.03))">
+      <button class="btn btn-primary" style="margin:0;border-radius:0;font-size:22px;padding:18px 12px;line-height:1.2" onclick="startNav('${n.id}')"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#06091a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-6px;margin-right:6px"><path d="M3 11l19-9-9 19-2-8-8-2z" fill="rgba(6,9,26,.15)"/></svg>Navigate here${d != null ? `<div style="font-size:13px;font-weight:700;opacity:.75;margin-top:2px">${fmtDist(d)} away</div>` : ''}</button>
+      ${status ? '' : `<div style="display:flex;align-items:center;gap:10px;padding:9px 14px">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><path d="M5 16.5V11l2.2-4.4A2 2 0 0 1 9 5.5h6a2 2 0 0 1 1.8 1.1L19 11v5.5"/><path d="M3.5 11h17"/><rect x="3.5" y="11" width="17" height="6" rx="2" fill="rgba(0,212,255,.15)"/><circle cx="7.5" cy="17.5" r="1.8" fill="#0b1020"/><circle cx="16.5" cy="17.5" r="1.8" fill="#0b1020"/><path d="M6.5 14h2M15.5 14h2"/></svg>
+        <div style="flex:1;text-align:center"><div style="font-size:15px;font-weight:800">Drive through to collect</div><div class="fine" style="margin:1px 0 0;font-size:12px">Automatic - nothing to tap. Drive safe.</div></div><div style="width:34px"></div></div>`}
     </div>
-    <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:6px;font-size:13px">
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn btn-ghost" style="margin:0;flex:1;font-size:13px;padding:10px 6px" onclick="askDetour('${n.id}')">Collect on my way to…</button>
+      <button class="btn btn-ghost" style="margin:0;flex:1;font-size:13px;padding:10px 6px" onclick="shareBiz('${bid}')">📤 Share</button>
+      <button class="btn btn-ghost" style="margin:0;flex:1;font-size:13px;padding:10px 6px" onclick="map.flyTo({center:[${n.lng},${n.lat}],zoom:16});closeSheet()">Show on map</button>
+    </div>
+    <div style="height:4px;border-radius:4px;background:${c};margin:20px 0 8px"></div>
+    <div style="font-size:13px">
       <div class="row" style="font-size:13px"><span style="color:var(--muted)">Reward</span><span style="text-align:right;font-weight:700">${esc(rwb.reward_name)}</span></div>
       ${bz.offer_title && bz.offer_title.trim().toLowerCase() !== (rwb.reward_name || '').trim().toLowerCase() ? `<p style="margin:6px 0 8px;font-weight:700;color:var(--gold)">🎁 ${esc(bz.offer_title)}</p>` : ''}
       ${bz.description ? `<p style="font-size:13px;line-height:1.5;color:var(--text);margin:6px 0 8px">${esc(bz.description)}</p>` : ''}
