@@ -386,7 +386,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v122';
+const BUILD = 'v123';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
@@ -1892,7 +1892,7 @@ function sheetToken(n) {
     </div>
     ${bz.intro_video_url ? `<button class="btn btn-ghost" style="margin:0 0 12px" onclick="introSeen['${n.campaigns?.business_id}']=false;playIntro(nodes.find(x=>x.id==='${n.id}'),bizInfo['${n.campaigns?.business_id}'])">▶ Watch ${esc(n.campaigns?.business_name || 'the')} video</button>`
       : bz.intro_image_url ? `<button class="btn btn-ghost" style="margin:0 0 12px" onclick="introSeen['${n.campaigns?.business_id}']=false;playIntroImage(nodes.find(x=>x.id==='${n.id}'),bizInfo['${n.campaigns?.business_id}'])">🎁 View Reward</button>` : ''}
-    ${bz.offer_title ? `<div class="reward-box" style="border-color:rgba(234,179,8,.45);background:rgba(234,179,8,.08)"><h3 style="color:var(--gold)">🎁 ${esc(bz.offer_title)}</h3><p style="margin:0">Earn ${rwb.reward_cost_points} pts here to unlock</p></div>` : ''}
+    ${bz.offer_title && bz.offer_title.trim().toLowerCase() !== (rwb.reward_name || '').trim().toLowerCase() ? `<p style="margin:0 0 12px;font-weight:700;color:var(--gold)">🎁 ${esc(bz.offer_title)}</p>` : ''}
     ${bz.description ? `<p style="font-size:14px;line-height:1.5;color:var(--text);margin:0 0 12px">${esc(bz.description)}</p>` : ''}
     ${bz.hours ? `<div class="row"><span style="color:var(--muted)">Hours</span><span>${esc(bz.hours)}</span></div>` : ''}
     ${bz.token_hours ? `<div class="row"><span style="color:var(--muted)">Token on</span><span>${esc(hoursText(bz.token_hours))}</span></div>` : ''}
@@ -1900,7 +1900,16 @@ function sheetToken(n) {
     ${site ? `<div class="row"><span style="color:var(--muted)">Website</span><a href="${esc(site)}" target="_blank" style="color:var(--accent);text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></div>` : ''}
     ${socialRow(bz, n)}
     ${postsStrip(n.campaigns?.business_id)}
-    <p class="fine" style="margin:10px 0;text-align:left">You have <b style="color:var(--text)">${bb ? bb.balance : 0} pts</b> at this business · ${rwb.reward_cost_points} needed for ${esc(rwb.reward_name)}</p>
+    ${(() => { const have = bb ? bb.balance : 0, need = rwb.reward_cost_points || 100, ready = have >= need, col = c, left = Math.max(0, Math.ceil((need - have) / Math.max(1, n.point_value || 1)));
+      const rgb = col === '#22C55E' ? '34,197,94' : col === '#F97316' ? '249,115,22' : col === '#A855F7' ? '168,85,247' : col === '#EAB308' ? '234,179,8' : '0,212,255';
+      return `<div class="reward-box" style="border-color:${col};background:linear-gradient(135deg,rgba(${rgb},.16),rgba(${rgb},.03));padding:14px 16px;margin:10px 0">
+        <div style="display:flex;align-items:center;gap:14px">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><rect x="3" y="8" width="18" height="4" rx="1" fill="rgba(${rgb},.15)"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8c-2-3-6-3-6-1s4 1 6 1zm0 0c2-3 6-3 6-1s-4 1-6 1z"/></svg>
+          <div style="flex:1;min-width:0"><div style="font-size:17px;font-weight:800;line-height:1.25">${esc(rwb.reward_name)}</div><div class="fine" style="margin:3px 0 0;${ready ? `color:${col};font-weight:700` : ''}">${ready ? 'Ready! Scan the sticker at the counter' : 'Your reward here'}</div></div>
+          <div style="text-align:right;white-space:nowrap"><div style="font-size:22px;font-weight:900;color:${col}">${have} <span style="font-size:13px;color:var(--muted);font-weight:700">/ ${need}</span></div><div class="fine" style="margin:0">pts</div></div>
+        </div>
+        <div class="progress" style="margin-top:10px"><div style="height:100%;border-radius:inherit;width:${Math.min(100, Math.round(have / need * 100))}%;background:${col}"></div></div>
+        ${ready ? '' : `<div class="fine" style="margin:6px 0 0">${left} drive-through${left === 1 ? '' : 's'} to go</div>`}</div>`; })()}
     <div class="stat-grid">
       <div class="stat"><b style="color:${c}">+${n.point_value}</b><span>points</span></div>
       <div class="stat"><b style="color:${c}">${esc(n.token_type)}</b><span>${esc(TYPE_NAMES[n.token_type] || '')}</span></div>
