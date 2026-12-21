@@ -385,7 +385,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v116';
+const BUILD = 'v117';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
@@ -2164,7 +2164,7 @@ function openFeed() {
     const title = post ? (post.caption || 'New post') : ad ? (n.campaigns.ad_title || 'Video ad') : (bz.offer_title || rewardFor(bz.id).reward_name);
     return `<div class="fslide" data-i="${i}">
       <video src="${esc(src)}" playsinline preload="${i < 2 ? 'auto' : 'metadata'}" data-node="${n.id}" data-ad="${ad ? 1 : 0}" ontimeupdate="feedTime(this)" onended="feedNext(${i})" onclick="feedToggle(this)"></video>
-      <div class="ftop"><span style="color:#fff;font-weight:800;text-shadow:0 1px 4px #000">${i + 1} / ${vids.length}</span><button class="x" onclick="closeFeed()">✕ Close</button></div>
+      <div class="ftop"><span></span><button class="x" onclick="closeFeed()">✕ Close</button></div>
       <button class="fmute" onclick="feedMute()">${feedMuted ? '🔇' : '🔊'}</button>
       <div class="fbottom">
         <div class="hcard-top" style="padding:0"><div class="hcard-logo" ${bz.logo_url ? `style="background-image:url('${esc(bz.logo_url)}')"` : `style="background:${COLORS[n.token_type] || '#00D4FF'}"`}>${bz.logo_url ? '' : (ad ? '▶' : esc(n.token_type))}</div>
