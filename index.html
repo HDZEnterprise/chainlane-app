@@ -287,7 +287,7 @@
     <div class="logo"><img src="/img/logo-full-dark.png" alt="ChainLane" style="width:260px;max-width:80%;height:auto;display:block;"></div>
     <div class="tabs">
       <button class="tab active" id="tab-in" onclick="authTab('in')">Sign In</button>
-      <button class="tab" id="tab-up" onclick="authTab('up')">Join the Waitlist</button>
+      <button class="tab" id="tab-up" onclick="authTab('up')">Start Collecting - Free</button>
     </div>
     <div id="auth-msg" class="msg"></div>
 
@@ -299,7 +299,7 @@
     </form>
 
     <form id="form-up" class="hidden" onsubmit="return signUp(event)">
-      <h2 style="margin:0 0 4px;font-size:20px;text-align:center">Join the Driver Waitlist</h2>
+      <h2 style="margin:0 0 4px;font-size:20px;text-align:center">Start Collecting - Free</h2>
       <div id="qr-gift" style="margin:0 0 14px;padding:10px 12px;border:1px solid var(--gold);border-radius:12px;text-align:center;background:rgba(255,196,0,.08)"><div style="color:var(--gold);font-weight:800;font-size:17px"><span class="cltok">100</span>Sign up today, get 100 ChainLane points</div><div class="fine" style="margin:4px 0 0">Enough for one reward at any ChainLane business when we open.</div></div>
       <div class="field"><input id="up-name" type="text" placeholder="Full name" autocomplete="name" required /></div>
       <div class="field"><input id="up-email" type="email" placeholder="Email" autocomplete="email" required /></div>
@@ -389,7 +389,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v130';
+const BUILD = 'v131';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
@@ -562,7 +562,7 @@ const QS = new URLSearchParams(location.search);
 async function handleDeepLink() {
   const biz = QS.get('biz'), ref = QS.get('ref'), rc = QS.get('redeem') || QS.get('c');
   if (rc) { history.replaceState(null, '', location.pathname); setTimeout(() => sheetCounter(parseInt(rc, 10)), 400); return; }
-  if (ref) { const { data } = await sb.rpc('apply_referral', { p_code: ref }); if (data?.ok) toast('ok', '🤝', 'Invite accepted', 'You and your friend both moved up the waitlist.'); }
+  if (ref) { const { data } = await sb.rpc('apply_referral', { p_code: ref }); if (data?.ok) toast('ok', '🤝', 'Invite accepted', 'Thanks for inviting a friend.'); }
   if (biz) { const n = nodes.find(x => x.campaigns?.business_id === biz); if (n) { map.flyTo({ center: [n.lng, n.lat], zoom: 16 }); setTimeout(() => openSheet('token', n), 600); } else toast('info', '🔎', 'Business not on the map right now', 'It will show when its token is live.'); }
   if (biz || ref) history.replaceState(null, '', location.pathname);
 }
@@ -692,7 +692,7 @@ async function loadProfile() {
   const { data, error } = await sb.from('users').select('full_name,email,zip_code,total_points,remaining_points,subscription_status,subscription_end,is_banned,created_at,can_demo,tos_version,ref_code,referrals,is_business,interests').eq('id', uid).maybeSingle();
   if (data && data.is_business && !data.can_demo) {
     await sb.auth.signOut({ scope: 'local' }); showAuth();
-    authMsg('This email belongs to a ChainLane business account. Businesses sign in at mychainlane.com/business. To drive, join the waitlist with a different email.', 'err');
+    authMsg('This email belongs to a ChainLane business account. Businesses sign in at mychainlane.com/business. To drive, create a driver account with a different email.', 'err');
     throw new Error('business login');
   }
   if (error) toast('err', '⚠️', 'Profile failed to load', error.message);
@@ -1666,7 +1666,7 @@ function showWelcome(name, returning) {
     <h1 style="margin:0 0 14px">${returning ? "You're still on the list" : "You're on the list"}${name ? ', ' + esc(name.split(' ')[0]) : ''}!</h1>
     <p style="font-size:16px;line-height:1.55;color:#d6dbe6;margin:0 0 14px">${returning ? 'ChainLane is not open to drivers yet. Your spot is saved - we will email you the moment the map opens.' : "Thanks for joining the ChainLane driver waitlist. We'll email you the moment ChainLane goes live in your area."}</p>
     <p style="font-size:16px;line-height:1.55;color:#d6dbe6;margin:0 0 14px">Public launch is <b style="color:#fff">January 31, 2027</b>. Collecting is free until then.</p>
-    ${FROM_QR && !returning ? '<p style="font-size:17px;line-height:1.5;color:var(--gold);font-weight:700;margin:0 0 14px">You have 100 ChainLane points waiting. Use them at any ChainLane business once we open.</p>' : ''}
+    ${FROM_QR && !returning ? '<p style="font-size:17px;line-height:1.5;color:var(--gold);font-weight:700;margin:0 0 14px">You have 100 ChainLane points waiting. Use them at any ChainLane business.</p>' : ''}
     <p style="font-size:16px;line-height:1.55;color:#d6dbe6;margin:0 0 28px">Thanks again for being part of this. Get ready to earn free stuff and discounts from your favorite local businesses — just by driving.</p>
     <button class="btn btn-primary" onclick="closeWelcome()">Got it</button>
     <p class="fine" style="margin-top:14px">Nothing else to do for now. We'll be in touch — this takes you back to mychainlane.com.</p>
@@ -1878,7 +1878,7 @@ function sheetToken(n) {
   const status = bizCool(bidc) ? `📅 You earned a reward's worth here - collect again in ${daysLeft(bizCooldown[bidc])} day${daysLeft(bizCooldown[bidc]) === 1 ? '' : 's'}`
                : !nodeOpen(n) ? `🕒 Token is off right now - on ${hoursText((bizInfo[bidc] || {}).token_hours)}`
                : cool ? `⏳ Collected — available again in ${Math.ceil((localCooldown[n.id]-Date.now())/3600000)} h`
-               : !isSubscribed() ? (WAITLIST ? '⏳ Collecting turns on when you come off the waitlist' : '🔒 Subscribe to collect this token')
+               : !isSubscribed() ? (WAITLIST ? '⏳ Collecting turns on when you come off the waitlist' : 'Collecting is being turned on for your account - try again in a minute')
                : d == null ? '📍 Waiting for your location…'
                : d <= COLLECT_RADIUS_M ? '✅ You are here — collecting…'
                : null;   // normal case: the drive-through card below
@@ -1911,7 +1911,7 @@ function sheetToken(n) {
       <div style="font-size:13px;font-weight:700;margin-top:8px;color:var(--gold);text-align:center">${ready ? "It's yours! Scan the sticker at the counter" : `${left} more token${left === 1 ? '' : 's'} and it's yours`}</div>
     </div>
     ${status ? `<div class="reward-box" style="margin:0 0 12px"><p style="margin:0;color:var(--text)">${status}</p></div>` : ''}
-    ${!isSubscribed() && !WAITLIST ? `<button class="btn btn-primary" style="margin:0 0 10px" onclick="openStripe()">Subscribe — $10/mo</button>` : ''}
+    ${''/* subscribe button off until driver pricing starts */}
     ${bz.cl_buys_first ? '<div style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(0,212,255,.12);color:var(--accent);font-weight:700">🔥 ChainLane is buying the first reward here - be the first to redeem</div>' : ''}
     <div style="border:1.5px solid var(--accent);border-radius:16px;overflow:hidden;background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(0,212,255,.03))">
       <button class="btn btn-primary" style="margin:0;border-radius:0;font-size:22px;padding:18px 12px;line-height:1.2" onclick="startNav('${n.id}')"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#06091a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-6px;margin-right:6px"><path d="M3 11l19-9-9 19-2-8-8-2z" fill="rgba(6,9,26,.15)"/></svg>Navigate here${d != null ? `<div style="font-size:13px;font-weight:700;opacity:.75;margin-top:2px">${fmtDist(d)} away</div>` : ''}</button>
