@@ -300,7 +300,7 @@
 
     <form id="form-up" class="hidden" onsubmit="return signUp(event)">
       <h2 style="margin:0 0 4px;font-size:20px;text-align:center">Start Collecting - Free</h2>
-      <div id="qr-gift" style="margin:0 0 14px;padding:10px 12px;border:1px solid var(--gold);border-radius:12px;text-align:center;background:rgba(255,196,0,.08)"><div style="color:var(--gold);font-weight:800;font-size:17px"><span class="cltok">100</span>Sign up today, get 100 ChainLane points</div><div class="fine" style="margin:4px 0 0">Enough for one reward at any ChainLane business when we open.</div></div>
+      <div id="qr-gift" style="margin:0 0 14px;padding:10px 12px;border:1px solid var(--gold);border-radius:12px;text-align:center;background:rgba(255,196,0,.08)"><div style="color:var(--gold);font-weight:800;font-size:17px"><span class="cltok">100</span>Scan reward: 100 ChainLane points</div><div class="fine" style="margin:4px 0 0">New here? Sign up. Already a driver? <a href="#" onclick="authTab('in');return false" style="color:var(--gold)">Sign in</a> - the points are added to your account.</div><div class="fine" style="margin:4px 0 0">Enough for one reward at any ChainLane business when we open.</div></div>
       <div class="field"><input id="up-name" type="text" placeholder="Full name" autocomplete="name" required /></div>
       <div class="field"><input id="up-email" type="email" placeholder="Email" autocomplete="email" required /></div>
       <div class="field" style="position:relative"><input id="up-pass" type="password" placeholder="Password (6+ characters)" autocomplete="new-password" minlength="6" required style="padding-right:44px" /><button type="button" class="eye" onclick="togglePw('up-pass',this)">👁</button></div>
@@ -389,9 +389,10 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v131';
+const BUILD = 'v132';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
+if (FROM_QR) localStorage.setItem('cl_qr_pending', '1');   // remembered until the account (new or existing) has claimed the 100 points
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
 let styleIs3D = false;
@@ -630,6 +631,7 @@ setTimeout(hideSplash, 6000);   // never stuck behind the logo
 async function enterApp() {
   $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
   await loadProfile();
+  claimQrGift();
   // Waitlist gate: until the admin opens the app, a signed-in driver only sees the "you're on the list" page.
   // Let through: showcase accounts, admins, and drivers the admin activated.
   try {
@@ -1775,6 +1777,16 @@ function showArrive(n, pts) {
 function hideArrive() { $('arrive').classList.remove('on'); }
 
 /* ---------------- Toasts ---------------- */
+/* printed QR: give the 100 ChainLane points to this account once (new accounts get it from the sign-up trigger; this covers existing drivers) */
+async function claimQrGift() {
+  if (localStorage.getItem('cl_qr_pending') !== '1') return;
+  try {
+    const { data, error } = await sb.rpc('claim_qr_gift');
+    if (error) { console.warn(error); return; }
+    localStorage.removeItem('cl_qr_pending');
+    if (data === true) { setTimeout(() => toast('ok', '\uD83C\uDF81', '+100 ChainLane points', 'Spend them at any ChainLane business'), 1200); if (typeof loadWallet === 'function') loadWallet(); }
+  } catch (e) { console.warn(e); }
+}
 function toast(kind, icon, main, sub, onTap) {
   // one copy of the same message at a time
   for (const t of $('toasts').children) if (t.dataset.key === main) return;
