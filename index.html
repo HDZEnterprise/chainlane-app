@@ -389,7 +389,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v133';
+const BUILD = 'v134';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 if (FROM_QR) localStorage.setItem('cl_qr_pending', '1');   // remembered until the account (new or existing) has claimed the 100 points
@@ -438,8 +438,10 @@ const REASONS = {
 };
 
 /* ========================================================================= */
+const STANDALONE = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// installed app (home screen): stay signed in. Browser tab: signed in only until the tab is closed.
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'cl_sb' }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'cl_sb', storage: STANDALONE ? window.localStorage : window.sessionStorage }
 });
 
 let session = null, profile = null;
@@ -509,9 +511,10 @@ function showAuth() {
   hideSplash();
   $('auth').classList.remove('hidden'); $('app').classList.add('hidden'); stopTracking();
   if (/[?&]install\b/.test(location.search)) setTimeout(maybeShowInstall, 800);
-  const fromWaitlist = /[?&](signup|join|waitlist)\b/.test(location.search) || !localStorage.getItem('cl_signed_in_before');   // new phone -> sign-up form first
+  const wantLogin = /[?&]login\b/.test(location.search);   // website "Driver Login" button
+  const fromWaitlist = !wantLogin && (/[?&](signup|join|waitlist)\b/.test(location.search) || !localStorage.getItem('cl_signed_in_before'));   // new phone -> sign-up form first
   if (!FROM_QR) { const g = $('qr-gift'); if (g) g.remove(); }   // the 100-point box only when opened from the printed QR (?join)
-  if (fromWaitlist) authTab('up');
+  if (fromWaitlist) authTab('up'); else if (wantLogin) authTab('in');
   // Waitlist mode: the app's own login page has no sign-up. Joining happens only through the website's waitlist link (?join).
   loadGate().then(g => { const hide = g === 'waitlist' && !fromWaitlist; $('tab-up').style.display = hide ? 'none' : ''; $('tab-in').style.display = (g === 'waitlist' && fromWaitlist) ? 'none' : ''; document.querySelector('#auth .tabs').style.display = (g === 'waitlist' && fromWaitlist) ? 'none' : ''; if (hide) authTab('in'); });
 }
@@ -548,7 +551,9 @@ async function signUp(e) {
   await sb.from('users').update({ full_name: name, zip_code: zip, interests }).eq('id', data.user.id);
   const promo = $('up-promo').value.trim();
   if (promo) { const { data: r } = await sb.rpc('apply_promo_code', { p_code: promo }); if (r?.ok) toast('earn', '🎉', 'Free subscription applied', `Free through ${new Date(r.free_until + 'T12:00:00').toLocaleDateString()}`); else toast('err', '⚠️', 'Promo code not applied', PROMO_REASONS[r?.reason] || r?.reason || ''); }
-  showWelcome(name);
+  if (FROM_QR) { localStorage.removeItem('cl_qr_pending'); setTimeout(() => toast('ok', '\uD83C\uDF81', '+100 ChainLane points', 'Your scan reward - spend them at any ChainLane business'), 1500); }
+  history.replaceState(null, '', location.pathname);
+  try { await enterApp(); } catch (e) { if (e.message !== 'business login') throw e; }
   return false;
 }
 
@@ -641,7 +646,7 @@ async function enterApp() {
     if (gate === 'waitlist' && !letIn) { showWelcome(profile?.full_name || '', true); hideSplash(); return; }
   } catch (e) {}
   setTimeout(maybeShowInstall, 2500);
-  if (localStorage.getItem('cl_howto') !== 'off') setTimeout(() => howToPlay(false), 600);
+  if (localStorage.getItem('cl_howto') !== 'off' && !$('tos-root')) setTimeout(() => howToPlay(false), 600);   // after the terms, if they are showing
   if (!map) initMap();
   await Promise.all([loadSettings(), loadCooldowns()]);
   await loadNodes();
@@ -1697,16 +1702,23 @@ function showTerms() {
       <p>While the app is open we use your location to collect tokens, show nearby businesses and record collections. We store your email, zip code, collections, redemptions and ad views. See the full Privacy Policy and Terms at mychainlane.com/policies.</p>
       <p style="color:var(--muted);font-size:12px">This summary is part of the full Terms of Service. If anything here conflicts with the full terms, the full terms apply. [DRAFT - to be reviewed by counsel]</p>
     </div>
-    <label class="tos-row"><input type="checkbox" id="tos-ok"> I have read and agree. I will not handle the phone while driving.</label>
-    <button class="btn btn-primary" onclick="acceptTerms()">Accept and continue</button>
+    <p class="fine" id="tos-scroll-hint" style="color:var(--gold);margin:8px 0 0">\u2193 Scroll to the bottom of the text to continue</p>
+    <label class="tos-row" style="margin-top:10px"><input type="checkbox" id="tos-ok" disabled> I have read and agree. I will not handle the phone while driving.</label>
+    <button class="btn btn-primary" id="tos-btn" onclick="acceptTerms()" disabled style="opacity:.5">Accept and continue</button>
     <button class="btn btn-ghost" style="margin-top:10px" onclick="sb.auth.signOut()">I don't agree - sign out</button>`;
   document.body.appendChild(el);
+  const box = el.querySelector('.tos-box');
+  const unlock = () => { $('tos-ok').disabled = false; const b = $('tos-btn'); b.disabled = false; b.style.opacity = ''; const h = $('tos-scroll-hint'); if (h) h.remove(); box.removeEventListener('scroll', check); };
+  const check = () => { if (box.scrollTop + box.clientHeight >= box.scrollHeight - 12) unlock(); };
+  box.addEventListener('scroll', check); setTimeout(check, 300);   // short text that needs no scrolling unlocks right away
 }
 async function acceptTerms() {
+  if ($('tos-ok').disabled) return alert('Please scroll to the bottom and read the terms first.');
   if (!$('tos-ok').checked) return alert('Please tick the box to continue.');
   const { error } = await sb.rpc('accept_terms', { p_version: TOS_VERSION, p_user_agent: navigator.userAgent });
   if (error) return alert('Could not save: ' + error.message);
   profile.tos_version = TOS_VERSION; $('tos-root').remove();
+  if (localStorage.getItem('cl_howto') !== 'off') setTimeout(() => howToPlay(false), 400);
 }
 
 /* ---------------- Nearest tokens list ---------------- */
