@@ -358,11 +358,10 @@
   <button class="fab voice" id="voice-fab" onclick="toggleVoice()" title="Voice on/off">🔊</button>
 
   <div class="toast-wrap" id="toasts"></div>
-  <div id="install-bar" style="display:none;position:fixed;left:12px;right:12px;bottom:74px;z-index:60;background:#111827;border:1px solid var(--accent);border-radius:16px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.5);align-items:center;gap:12px">
-    <img src="/icons/apple-touch-icon.png" alt="" style="width:44px;height:44px;border-radius:12px;flex-shrink:0">
-    <div style="flex:1;min-width:0"><div style="font-weight:800">Install ChainLane</div><div class="small" id="install-sub" style="color:var(--muted)">Full screen, faster, on your home screen.</div></div>
-    <button class="btn btn-primary" id="install-btn" style="width:auto;padding:10px 14px" onclick="installApp()">Install</button>
-    <button class="btn btn-ghost" style="width:auto;padding:10px 10px" onclick="dismissInstall()">✕</button>
+  <div id="install-bar" style="display:none;position:fixed;left:12px;right:12px;bottom:74px;z-index:60;background:#111827;border:1px solid var(--accent);border-radius:14px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.5);align-items:center;gap:10px">
+    <div style="flex:1;min-width:0;font-weight:800;font-size:15px">Install ChainLane<span id="install-sub" style="display:none"></span></div>
+    <button class="btn btn-ghost" style="width:auto;padding:9px 10px;font-size:12px;color:var(--muted)" onclick="dismissInstall(true)">Don't ask again</button>
+    <button class="btn btn-primary" id="install-btn" style="width:auto;padding:9px 14px" onclick="installApp()">Install</button>
   </div>
 
   <div class="turn" id="turn"><div class="t-ic" id="t-ic">⬆️</div><div style="flex:1"><div class="t-dist" id="t-dist"></div><div class="t-ins" id="t-ins"></div><div class="t-then" id="t-then"></div></div></div>
@@ -389,7 +388,7 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v134';
+const BUILD = 'v135';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
 if (FROM_QR) localStorage.setItem('cl_qr_pending', '1');   // remembered until the account (new or existing) has claimed the 100 points
@@ -580,10 +579,10 @@ let installEvt = null;
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; maybeShowInstall(); });
-window.addEventListener('appinstalled', () => { hideInstall(); toast('ok', '📲', 'Installed', 'ChainLane is on your home screen.'); });
+window.addEventListener('appinstalled', () => { localStorage.setItem('cl_install_never', '1'); hideInstall(); toast('ok', '📲', 'Installed', 'ChainLane is on your home screen.'); });
 function maybeShowInstall() {
   if (isStandalone()) return;
-  if (+localStorage.getItem('cl_install_dismissed') > Date.now()) return;
+  if (localStorage.getItem('cl_install_never') === '1' || +localStorage.getItem('cl_install_dismissed') > Date.now()) return;
   const bar = $('install-bar'); if (!bar) return;
   if ($('app').classList.contains('hidden') && !/[?&]install\b/.test(location.search)) return;   // on the login screen only when the website sent them here to install
   bar.style.bottom = $('app').classList.contains('hidden') ? '16px' : '74px';
@@ -593,6 +592,7 @@ function maybeShowInstall() {
   bar.style.display = 'flex';
 }
 async function installApp() {
+  closeSheet();
   if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); installEvt = null; if (r && r.outcome === 'accepted') hideInstall(); return; }
   if (isIOS()) sheet('Install ChainLane on iPhone', 'Takes 5 seconds.', `<div class="near-row"><div class="near-main"><div class="near-name">1. Tap the Share button</div><div class="near-sub">The square with the arrow at the bottom of Safari.</div></div></div>
     <div class="near-row"><div class="near-main"><div class="near-name">2. Tap "Add to Home Screen"</div><div class="near-sub">Scroll down a little in the share menu.</div></div></div>
@@ -602,7 +602,7 @@ async function installApp() {
     <div class="near-row"><div class="near-main"><div class="near-name">3. Open it from your home screen</div><div class="near-sub">Full screen, no browser bar, from now on.</div></div></div>
     <div class="small" style="margin-top:10px;color:var(--muted)">Already see a ChainLane icon on your home screen? Then it is installed - open it from there.</div>`);
 }
-function dismissInstall() { localStorage.setItem('cl_install_dismissed', String(Date.now() + 7 * 86400000)); hideInstall(); }
+function dismissInstall(never) { if (never) localStorage.setItem('cl_install_never', '1'); else localStorage.setItem('cl_install_dismissed', String(Date.now() + 30 * 86400000)); hideInstall(); }
 function hideInstall() { const bar = $('install-bar'); if (bar) bar.style.display = 'none'; }
 /* How to play: 5 cards, shown on every login until "Got it, don't show again"; the ? button reopens it any time */
 const HOWTO = [
@@ -2365,6 +2365,7 @@ function sheetProfile() {
     <button class="btn btn-ghost" style="margin-top:10px" onclick="localStorage.setItem('cl_moments', momentsOff() ? 'on' : 'off'); sheetProfile()">${momentsOff() ? '🔕 Share-moment pop-ups: off' : '🔔 Share-moment pop-ups: on'}</button>
     <button class="btn btn-ghost" style="margin-top:10px" onclick="promptPromo()">Have a promo code?</button>
     <button class="btn btn-ghost" style="margin-top:10px" onclick="changePassword()">Change password</button>
+    ${!isStandalone() ? `<button class="btn btn-ghost" style="margin-top:10px" onclick="localStorage.removeItem('cl_install_never'); installApp()">\uD83D\uDCF2 Add ChainLane to my home screen</button>` : ''}
     <button class="btn btn-ghost" style="margin-top:10px" onclick="refreshAll()">Refresh data</button>
     <button class="btn btn-ghost" style="margin-top:10px;color:var(--danger)" onclick="signOut()">Sign out</button>
     <p class="fine">Tip: install ChainLane to your home screen (Share → Add to Home Screen) and keep the screen on while driving.</p>`);
