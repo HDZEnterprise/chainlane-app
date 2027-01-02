@@ -306,6 +306,7 @@
       <div class="field" style="position:relative"><input id="up-pass" type="password" placeholder="Password (6+ characters)" autocomplete="new-password" minlength="6" required style="padding-right:44px" /><button type="button" class="eye" onclick="togglePw('up-pass',this)">👁</button></div>
       <div class="field"><input id="up-zip" type="text" inputmode="numeric" placeholder="Zip code" pattern="[0-9]{5}" maxlength="5" required /></div>
       <div class="field"><input id="up-promo" type="text" placeholder="Promo code (optional)" autocapitalize="characters" style="text-transform:uppercase" /></div>
+      <div class="field"><input id="up-inf" type="text" placeholder="Have a code from a creator? (optional)" autocapitalize="characters" maxlength="12" style="text-transform:uppercase" /></div>
       <div style="margin:4px 0 10px"><div style="font-size:14px;font-weight:700;margin-bottom:6px">What would you like to see more of? <span style="color:var(--muted);font-weight:400">pick a few</span></div>
         <div id="up-interests" style="display:flex;flex-wrap:wrap;gap:6px"><button type="button" class="chip" data-i="Food & Dining" onclick="this.classList.toggle('on')">Food & Dining</button><button type="button" class="chip" data-i="Coffee & Bakery" onclick="this.classList.toggle('on')">Coffee & Bakery</button><button type="button" class="chip" data-i="Drinks & Nightlife" onclick="this.classList.toggle('on')">Drinks & Nightlife</button><button type="button" class="chip" data-i="Gym & Fitness" onclick="this.classList.toggle('on')">Gym & Fitness</button><button type="button" class="chip" data-i="Beauty & Salon" onclick="this.classList.toggle('on')">Beauty & Salon</button><button type="button" class="chip" data-i="Car Care" onclick="this.classList.toggle('on')">Car Care</button><button type="button" class="chip" data-i="Health & Dental" onclick="this.classList.toggle('on')">Health & Dental</button><button type="button" class="chip" data-i="Pets" onclick="this.classList.toggle('on')">Pets</button><button type="button" class="chip" data-i="Groceries" onclick="this.classList.toggle('on')">Groceries</button><button type="button" class="chip" data-i="Shopping" onclick="this.classList.toggle('on')">Shopping</button><button type="button" class="chip" data-i="Entertainment & Events" onclick="this.classList.toggle('on')">Entertainment & Events</button><button type="button" class="chip" data-i="Kids & Family" onclick="this.classList.toggle('on')">Kids & Family</button><button type="button" class="chip" data-i="Home Services" onclick="this.classList.toggle('on')">Home Services</button></div></div>
       <button class="btn btn-primary" id="up-btn" type="submit">Sign Me Up — Free</button>
@@ -388,9 +389,12 @@
 /* =========================================================================
    CONFIG — these are PUBLIC keys. Security lives in the database (RLS + RPC).
    ========================================================================= */
-const BUILD = 'v135';
+const BUILD = 'v136';
 let bonusList = [], bonusProg = null, walletCents = 0;
 const FROM_QR = /[?&]join\b/.test(location.search);   // printed QR code -> app.mychainlane.com/?join
+/* influencer code: ?signup&c=MARIA5 (also works with ?join / ?login). Remembered until the account is created. */
+{ const c = (new URLSearchParams(location.search).get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (/^[A-Z0-9]{4,12}$/.test(c)) localStorage.setItem('cl_inf_code', c); }
 if (FROM_QR) localStorage.setItem('cl_qr_pending', '1');   // remembered until the account (new or existing) has claimed the 100 points
 let clPoints = 0;   // ChainLane points (gift from ChainLane, spend at any business)
 const STYLE_2D = 'mapbox://styles/mapbox/navigation-night-v1', STYLE_3D = 'mapbox://styles/mapbox/standard';
@@ -514,6 +518,7 @@ function showAuth() {
   const fromWaitlist = !wantLogin && (/[?&](signup|join|waitlist)\b/.test(location.search) || !localStorage.getItem('cl_signed_in_before'));   // new phone -> sign-up form first
   if (!FROM_QR) { const g = $('qr-gift'); if (g) g.remove(); }   // the 100-point box only when opened from the printed QR (?join)
   if (fromWaitlist) authTab('up'); else if (wantLogin) authTab('in');
+  if ($('up-inf') && localStorage.getItem('cl_inf_code')) $('up-inf').value = localStorage.getItem('cl_inf_code');
   // Waitlist mode: the app's own login page has no sign-up. Joining happens only through the website's waitlist link (?join).
   loadGate().then(g => { const hide = g === 'waitlist' && !fromWaitlist; $('tab-up').style.display = hide ? 'none' : ''; $('tab-in').style.display = (g === 'waitlist' && fromWaitlist) ? 'none' : ''; document.querySelector('#auth .tabs').style.display = (g === 'waitlist' && fromWaitlist) ? 'none' : ''; if (hide) authTab('in'); });
 }
@@ -541,7 +546,9 @@ async function signUp(e) {
   const btn = $('up-btn'); btn.disabled = true; btn.textContent = 'Joining…';
   const { data: taken } = await Promise.resolve(sb.rpc('is_business_email', { p_email: email })).catch(() => ({ data: false }));
   if (taken) { btn.disabled = false; btn.textContent = 'Sign Me Up — Free'; return authMsg('That email is a ChainLane business account. Use a different email to drive.', 'err'); }
-  const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { full_name: name, zip_code: zip, join_source: FROM_QR ? 'qr' : 'web' } } });
+  const infCode = ($('up-inf').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '') || localStorage.getItem('cl_inf_code') || null;
+  if (infCode) localStorage.setItem('cl_inf_code', infCode);
+  const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { full_name: name, zip_code: zip, join_source: FROM_QR ? 'qr' : 'web', inf_code: infCode || undefined } } });
   btn.disabled = false; btn.textContent = 'Sign Me Up — Free';
   if (error) return authMsg(error.message, 'err');
   if (!data.session) return authMsg('Check your email to confirm your account, then sign in.', 'ok');
@@ -637,7 +644,7 @@ async function enterApp() {
   localStorage.setItem('cl_signed_in_before', '1');
   $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
   await loadProfile();
-  claimQrGift();
+  claimQrGift(); claimInfluencerCode();
   // Waitlist gate: until the admin opens the app, a signed-in driver only sees the "you're on the list" page.
   // Let through: showcase accounts, admins, and drivers the admin activated.
   try {
@@ -1791,6 +1798,13 @@ function hideArrive() { $('arrive').classList.remove('on'); }
 
 /* ---------------- Toasts ---------------- */
 /* printed QR: give the 100 ChainLane points to this account once (new accounts get it from the sign-up trigger; this covers existing drivers) */
+/* influencer code left over from the link (e.g. account confirmed by email later): attach once, server allows it only within 30 min of sign-up */
+async function claimInfluencerCode() {
+  const c = localStorage.getItem('cl_inf_code'); if (!c) return;
+  try { const { data, error } = await sb.rpc('claim_influencer_code', { p_code: c }); if (error) { console.warn(error); return; }
+    if (['ok', 'already_set', 'too_late', 'bad_code', 'self', 'not_driver'].includes(data)) localStorage.removeItem('cl_inf_code');
+  } catch (e) { console.warn(e); }
+}
 async function claimQrGift() {
   if (localStorage.getItem('cl_qr_pending') !== '1') return;
   try {
